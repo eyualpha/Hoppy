@@ -1,0 +1,43 @@
+{
+  "name": "hoppy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hoppy — Event & Hobby Discovery Platform",
+  "workspaces": [
+    "shared",
+    "services/api-gateway",
+    "services/user-service",
+    "services/hobby-service",
+    "services/event-service",
+    "services/notification-service",
+    "services/review-service"
+  ],
+  "scripts": {
+    "install:all": "npm install",
+    "build:shared": "npm run build --workspace=shared",
+    "build:services": "npm run build --workspace=services/api-gateway --workspace=services/user-service --workspace=services/hobby-service --workspace=services/event-service --workspace=services/notification-service --workspace=services/review-service",
+    "build": "npm run build:shared && npm run build:services",
+    "lint": "eslint \"{services,shared}/**/*.ts\" --max-warnings 0",
+    "lint:fix": "eslint \"{services,shared}/**/*.ts\" --fix",
+    "format": "prettier --write \"{services,shared}/**/*.{ts,js,json,md}\"",
+    "format:check": "prettier --check \"{services,shared}/**/*.{ts,js,json,md}\"",
+    "test": "npm run test --workspaces --if-present",
+    "clean": "rimraf dist services/*/dist shared/dist",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f",
+    "docker:build": "docker compose build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@typescript-eslint/eslint-plugin": "^7.18.0",
+    "@typescript-eslint/parser": "^7.18.0",
+    "eslint": "^8.57.0",
+    "eslint-config-prettier": "^9.1.0",
+    "eslint-plugin-import": "^2.29.1",
+    "prettier": "^3.3.3",
+    "rimraf": "^5.0.7",
+    "typescript": "^5.5.4"
+  }
+}
+
