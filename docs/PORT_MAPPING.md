@@ -44,3 +44,4 @@ Within the internal `hoppy-network`, services communicate directly using contain
 - `mongodb://mongodb:27017`
 - `redis://redis:6379`
 - `amqp://rabbitmq:5672`
+

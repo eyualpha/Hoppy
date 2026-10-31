@@ -1,5 +1,6 @@
 import os
 from typing import Any, Dict
+
 from fastapi import FastAPI
 
 app = FastAPI(
@@ -16,4 +17,3 @@ def health() -> Dict[str, Any]:
         "service": "matching-service",
         "environment": os.getenv("ENVIRONMENT", "development"),
     }
-

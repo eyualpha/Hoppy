@@ -1,0 +1,131 @@
+name: Hoppy CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - '**/hoppy-*'
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: true
+  NODE_ENV: test
+
+jobs:
+  # ──────────────────────────────────────────────────────────────────────────
+  # 1. TypeScript Monorepo: Lint, Format, Prisma, Build & Tests
+  # ──────────────────────────────────────────────────────────────────────────
+  typescript-ci:
+    name: TypeScript Services (Node.js 20)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check code formatting (Prettier)
+        run: npm run format:check
+
+      - name: Lint TypeScript code (ESLint)
+        run: npm run lint
+
+      - name: Generate Prisma Client (User Service)
+        run: npm run prisma:generate --workspace=services/user-service
+
+      - name: Build shared package and all services
+        run: npm run build
+
+      - name: Run unit test suite
+        run: npm test
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 2. Python Matching Service: Lint, Format & Tests
+  # ──────────────────────────────────────────────────────────────────────────
+  python-ci:
+    name: Matching Service (Python 3.12)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: services/matching-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: services/matching-service/requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Check Python code formatting (Ruff)
+        run: ruff format --check .
+
+      - name: Lint Python code (Ruff)
+        run: ruff check .
+
+      - name: Run Python unit tests (Pytest)
+        run: pytest
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Docker Compose & Infrastructure Validation
+  # ──────────────────────────────────────────────────────────────────────────
+  infrastructure-ci:
+    name: Infrastructure Configuration Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate root docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Validate infra/docker-compose.yml
+        run: docker compose -f infra/docker-compose.yml config --quiet
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 4. Status Gate (Single Required Check for Branch Protection)
+  # ──────────────────────────────────────────────────────────────────────────
+  ci-status:
+    name: CI Status Gate
+    needs: [typescript-ci, python-ci, infrastructure-ci]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify all checks succeeded
+        run: |
+          if [ "${{ needs.typescript-ci.result }}" != "success" ] || \
+             [ "${{ needs.python-ci.result }}" != "success" ] || \
+             [ "${{ needs.infrastructure-ci.result }}" != "success" ]; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All Hoppy CI checks completed successfully!"
+
