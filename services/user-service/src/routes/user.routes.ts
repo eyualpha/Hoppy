@@ -135,3 +135,4 @@ router.patch('/profile', authMiddleware, (req, res, next) =>
 );
 
 export default router;
+

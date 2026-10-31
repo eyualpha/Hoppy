@@ -39,3 +39,4 @@ export const proxyRoutes: ProxyRoute[] = [
     auth: false,
   },
 ];
+

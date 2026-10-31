@@ -26,3 +26,4 @@ export function requestLoggingMiddleware(req: Request, res: Response, next: Next
 
   next();
 }
+

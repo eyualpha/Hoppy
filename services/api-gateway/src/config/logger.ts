@@ -16,3 +16,4 @@ export const logger = winston.createLogger({
   defaultMeta: { service: 'api-gateway' },
   transports: [new winston.transports.Console()],
 });
+

@@ -60,3 +60,4 @@ EXPOSE 3000
 
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "dist/server.js"]
+

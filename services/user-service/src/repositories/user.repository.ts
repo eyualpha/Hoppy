@@ -43,3 +43,4 @@ export class UserRepository {
     return prisma.user.delete({ where: { id } });
   }
 }
+
