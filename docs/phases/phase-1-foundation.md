@@ -41,15 +41,15 @@ graph LR
 
 ## Objectives & Learning Goals
 
-| # | Objective | Skills Practiced |
-|---|-----------|-----------------|
-| 1 | Set up a scalable monorepo structure | Project architecture, shared configs |
-| 2 | Containerize all infrastructure | Docker, Docker Compose, health checks |
-| 3 | Build a production-grade User Service | Express, Prisma, Zod, JWT, bcrypt |
-| 4 | Build a custom API Gateway | http-proxy-middleware, rate limiting |
-| 5 | Write integration tests | Jest, Supertest, test containers |
-| 6 | Document APIs with OpenAPI | swagger-jsdoc, swagger-ui-express |
-| 7 | Set up CI/CD pipeline | GitHub Actions, linting, automated tests |
+| #   | Objective                             | Skills Practiced                         |
+| --- | ------------------------------------- | ---------------------------------------- |
+| 1   | Set up a scalable monorepo structure  | Project architecture, shared configs     |
+| 2   | Containerize all infrastructure       | Docker, Docker Compose, health checks    |
+| 3   | Build a production-grade User Service | Express, Prisma, Zod, JWT, bcrypt        |
+| 4   | Build a custom API Gateway            | http-proxy-middleware, rate limiting     |
+| 5   | Write integration tests               | Jest, Supertest, test containers         |
+| 6   | Document APIs with OpenAPI            | swagger-jsdoc, swagger-ui-express        |
+| 7   | Set up CI/CD pipeline                 | GitHub Actions, linting, automated tests |
 
 ---
 
@@ -150,7 +150,7 @@ Hoppy/
     "docker:build": "docker compose build",
     "user-service:dev": "cd services/user-service && npm run dev",
     "api-gateway:dev": "cd services/api-gateway && npm run dev",
-    "test": "cd services/user-service && npm test"
+    "test": "cd services/user-service && npm test",
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^7.18.0",
@@ -159,8 +159,8 @@ Hoppy/
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-import": "^2.29.1",
     "prettier": "^3.3.3",
-    "typescript": "^5.5.4"
-  }
+    "typescript": "^5.5.4",
+  },
 }
 ```
 
@@ -187,8 +187,8 @@ Hoppy/
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noImplicitReturns": true,
-    "noFallthroughCasesInSwitch": true
-  }
+    "noFallthroughCasesInSwitch": true,
+  },
 }
 ```
 
@@ -353,7 +353,7 @@ cd ../..
 
 ```yaml
 # Hoppy/docker-compose.yml
-version: "3.9"
+version: '3.9'
 
 services:
   # ──────────────────────────────────────────
@@ -368,13 +368,14 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hoppy_secret_password}
       POSTGRES_DB: ${POSTGRES_DB:-hoppy_users}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - '${POSTGRES_PORT:-5432}:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
       - hoppy-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-hoppy_user} -d ${POSTGRES_DB:-hoppy_users}"]
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-hoppy_user} -d ${POSTGRES_DB:-hoppy_users}']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -391,13 +392,13 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-hoppy_mongo}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-hoppy_mongo_secret}
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - '${MONGO_PORT:-27017}:27017'
     volumes:
       - mongodb_data:/data/db
     networks:
       - hoppy-network
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -412,13 +413,13 @@ services:
     restart: unless-stopped
     command: redis-server --requirepass ${REDIS_PASSWORD:-hoppy_redis_secret} --appendonly yes
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - '${REDIS_PORT:-6379}:6379'
     volumes:
       - redis_data:/data
     networks:
       - hoppy-network
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-hoppy_redis_secret}", "ping"]
+      test: ['CMD', 'redis-cli', '-a', '${REDIS_PASSWORD:-hoppy_redis_secret}', 'ping']
       interval: 10s
       timeout: 5s
       retries: 5
@@ -435,14 +436,14 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}
     ports:
-      - "${RABBITMQ_PORT:-5672}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - '${RABBITMQ_PORT:-5672}:5672'
+      - '${RABBITMQ_MANAGEMENT_PORT:-15672}:15672'
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     networks:
       - hoppy-network
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'check_running']
       interval: 15s
       timeout: 10s
       retries: 5
@@ -467,7 +468,7 @@ services:
       JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
     ports:
-      - "${USER_SERVICE_PORT:-3001}:3001"
+      - '${USER_SERVICE_PORT:-3001}:3001'
     networks:
       - hoppy-network
     depends_on:
@@ -492,7 +493,7 @@ services:
       USER_SERVICE_URL: http://user-service:3001
       REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379
     ports:
-      - "${API_GATEWAY_PORT:-3000}:3000"
+      - '${API_GATEWAY_PORT:-3000}:3000'
     networks:
       - hoppy-network
     depends_on:
@@ -560,7 +561,7 @@ docker exec hoppy-rabbitmq rabbitmq-diagnostics -q check_running
     "prisma:seed": "ts-node prisma/seed.ts",
     "test": "jest --config tests/jest.config.ts --runInBand --forceExit",
     "test:watch": "jest --config tests/jest.config.ts --watch",
-    "test:coverage": "jest --config tests/jest.config.ts --coverage --runInBand --forceExit"
+    "test:coverage": "jest --config tests/jest.config.ts --coverage --runInBand --forceExit",
   },
   "dependencies": {
     "@prisma/client": "^5.19.1",
@@ -575,7 +576,7 @@ docker exec hoppy-rabbitmq rabbitmq-diagnostics -q check_running
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
     "winston": "^3.14.2",
-    "zod": "^3.23.8"
+    "zod": "^3.23.8",
   },
   "devDependencies": {
     "@types/amqplib": "^0.10.5",
@@ -595,8 +596,8 @@ docker exec hoppy-rabbitmq rabbitmq-diagnostics -q check_running
     "ts-jest": "^29.2.5",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.5.4"
-  }
+    "typescript": "^5.5.4",
+  },
 }
 ```
 
@@ -611,11 +612,11 @@ docker exec hoppy-rabbitmq rabbitmq-diagnostics -q check_running
     "rootDir": "./src",
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
-    }
+      "@/*": ["src/*"],
+    },
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "tests"]
+  "exclude": ["node_modules", "dist", "tests"],
 }
 ```
 
@@ -761,7 +762,10 @@ export const registerSchema = z.object({
     .string({ required_error: 'Username is required' })
     .min(3, 'Username must be at least 3 characters')
     .max(50, 'Username must be less than 50 characters')
-    .regex(/^[a-zA-Z0-9_-]+$/, 'Username can only contain letters, numbers, underscores, and hyphens'),
+    .regex(
+      /^[a-zA-Z0-9_-]+$/,
+      'Username can only contain letters, numbers, underscores, and hyphens',
+    ),
   firstName: z
     .string({ required_error: 'First name is required' })
     .min(1, 'First name is required')
@@ -790,7 +794,10 @@ export const updateProfileSchema = z.object({
     .string()
     .min(3, 'Username must be at least 3 characters')
     .max(50, 'Username must be less than 50 characters')
-    .regex(/^[a-zA-Z0-9_-]+$/, 'Username can only contain letters, numbers, underscores, and hyphens')
+    .regex(
+      /^[a-zA-Z0-9_-]+$/,
+      'Username can only contain letters, numbers, underscores, and hyphens',
+    )
     .optional(),
   firstName: z.string().min(1).max(100).trim().optional(),
   lastName: z.string().min(1).max(100).trim().optional(),
@@ -1050,11 +1057,7 @@ export class AppError extends Error {
 import { NextFunction, Request, Response } from 'express';
 
 import { AppError, UserService } from '../services/user.service';
-import {
-  loginSchema,
-  registerSchema,
-  updateProfileSchema,
-} from '../validators/user.validator';
+import { loginSchema, registerSchema, updateProfileSchema } from '../validators/user.validator';
 
 const userService = new UserService();
 
@@ -1266,10 +1269,7 @@ export function errorMiddleware(
 
   res.status(500).json({
     success: false,
-    message:
-      process.env.NODE_ENV === 'production'
-        ? 'Internal server error'
-        : err.message,
+    message: process.env.NODE_ENV === 'production' ? 'Internal server error' : err.message,
   });
 }
 ```
@@ -1861,7 +1861,7 @@ CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
   "scripts": {
     "build": "tsc",
     "dev": "ts-node-dev --respawn --transpile-only --exit-child src/server.ts",
-    "start": "node dist/server.js"
+    "start": "node dist/server.js",
   },
   "dependencies": {
     "cors": "^2.8.5",
@@ -1873,7 +1873,7 @@ CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "uuid": "^10.0.0",
-    "winston": "^3.14.2"
+    "winston": "^3.14.2",
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
@@ -1884,8 +1884,8 @@ CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
     "@types/uuid": "^10.0.0",
     "ts-node": "^10.9.2",
     "ts-node-dev": "^2.0.0",
-    "typescript": "^5.5.4"
-  }
+    "typescript": "^5.5.4",
+  },
 }
 ```
 
@@ -1897,10 +1897,10 @@ CMD ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "outDir": "./dist",
-    "rootDir": "./src"
+    "rootDir": "./src",
   },
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "exclude": ["node_modules", "dist"],
 }
 ```
 
@@ -2025,12 +2025,7 @@ import { logger } from '../config/logger';
  * Public paths that do not require JWT authentication.
  * Patterns use startsWith matching.
  */
-const PUBLIC_PATHS = [
-  '/api/users/register',
-  '/api/users/login',
-  '/health',
-  '/api-docs',
-];
+const PUBLIC_PATHS = ['/api/users/register', '/api/users/login', '/health', '/api-docs'];
 
 /**
  * Gateway-level JWT validation middleware.
@@ -2655,10 +2650,10 @@ The Swagger configuration was created in [Section 3.15](#315-swagger-configurati
 
 ### 6.1 Accessing the Docs
 
-| Path | Description |
-|------|-------------|
-| `http://localhost:3001/api-docs` | Interactive Swagger UI |
-| `http://localhost:3001/api-docs.json` | Raw OpenAPI JSON spec |
+| Path                                       | Description               |
+| ------------------------------------------ | ------------------------- |
+| `http://localhost:3001/api-docs`           | Interactive Swagger UI    |
+| `http://localhost:3001/api-docs.json`      | Raw OpenAPI JSON spec     |
 | `http://localhost:3000/api/users/api-docs` | Via API Gateway (proxied) |
 
 ### 6.2 Verify
@@ -2674,137 +2669,142 @@ The Swagger configuration was created in [Section 3.15](#315-swagger-configurati
 
 ### 7.1 GitHub Actions Workflow
 
+> 📖 **Full Architecture Document**: See [`docs/CI_CD_PIPELINE.md`](../CI_CD_PIPELINE.md) for the complete polyglot architecture diagram, caching strategy, and status gate design.
+
+The CI workflow (`.github/workflows/ci.yml`) executes parallel validation tracks across Node.js 20 workspaces, Python 3.12 microservices, and Docker Compose infrastructure specifications:
+
 ```yaml
 # .github/workflows/ci.yml
-name: CI
+name: Hoppy CI
 
 on:
-  pull_request:
-    branches: [main, develop]
   push:
-    branches: [main]
+    branches:
+      - main
+      - develop
+      - '**/hoppy-*'
+  pull_request:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
-  NODE_VERSION: '20'
+  CI: true
+  NODE_ENV: test
 
 jobs:
-  # ─────────────────────────────
-  # Lint
-  # ─────────────────────────────
-  lint:
-    name: Lint
+  # ──────────────────────────────────────────────────────────────────────────
+  # 1. TypeScript Monorepo: Lint, Format, Prisma, Build & Tests
+  # ──────────────────────────────────────────────────────────────────────────
+  typescript-ci:
+    name: TypeScript Services (Node.js 20)
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - name: Setup Node.js
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
+          node-version: 20
           cache: 'npm'
 
-      - name: Install root dependencies
+      - name: Install dependencies
         run: npm ci
 
-      - name: Install User Service dependencies
-        working-directory: services/user-service
-        run: npm ci
-
-      - name: Install API Gateway dependencies
-        working-directory: services/api-gateway
-        run: npm ci
-
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Check formatting
+      - name: Check code formatting (Prettier)
         run: npm run format:check
 
-  # ─────────────────────────────
-  # Test
-  # ─────────────────────────────
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    needs: lint
+      - name: Lint TypeScript code (ESLint)
+        run: npm run lint
 
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_USER: hoppy_user
-          POSTGRES_PASSWORD: hoppy_secret_password
-          POSTGRES_DB: hoppy_users_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U hoppy_user -d hoppy_users_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+      - name: Generate Prisma Client (User Service)
+        run: npm run prisma:generate --workspace=services/user-service
 
-    steps:
-      - uses: actions/checkout@v4
+      - name: Build shared package and all services
+        run: npm run build
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: Install User Service dependencies
-        working-directory: services/user-service
-        run: npm ci
-
-      - name: Generate Prisma Client
-        working-directory: services/user-service
-        run: npx prisma generate
-
-      - name: Run database migrations
-        working-directory: services/user-service
-        env:
-          DATABASE_URL: postgresql://hoppy_user:hoppy_secret_password@localhost:5432/hoppy_users_test?schema=public
-        run: npx prisma migrate deploy
-
-      - name: Run tests
-        working-directory: services/user-service
-        env:
-          NODE_ENV: test
-          DATABASE_URL: postgresql://hoppy_user:hoppy_secret_password@localhost:5432/hoppy_users_test?schema=public
-          JWT_ACCESS_SECRET: test-access-secret
-          JWT_REFRESH_SECRET: test-refresh-secret
-          JWT_ACCESS_EXPIRY: 15m
-          JWT_REFRESH_EXPIRY: 7d
+      - name: Run unit test suite
         run: npm test
 
-  # ─────────────────────────────
-  # Build check
-  # ─────────────────────────────
-  build:
-    name: Build Check
+  # ──────────────────────────────────────────────────────────────────────────
+  # 2. Python Matching Service: Lint, Format & Tests
+  # ──────────────────────────────────────────────────────────────────────────
+  python-ci:
+    name: Matching Service (Python 3.12)
     runs-on: ubuntu-latest
-    needs: lint
+
+    defaults:
+      run:
+        working-directory: services/matching-service
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: services/matching-service/requirements.txt
 
-      - name: Install & build User Service
-        working-directory: services/user-service
+      - name: Install Python dependencies
         run: |
-          npm ci
-          npx prisma generate
-          npm run build
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
 
-      - name: Install & build API Gateway
-        working-directory: services/api-gateway
+      - name: Check Python code formatting (Ruff)
+        run: ruff format --check .
+
+      - name: Lint Python code (Ruff)
+        run: ruff check .
+
+      - name: Run Python unit tests (Pytest)
+        run: pytest
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 3. Docker Compose & Infrastructure Validation
+  # ──────────────────────────────────────────────────────────────────────────
+  infrastructure-ci:
+    name: Infrastructure Configuration Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate root docker-compose.yml
+        run: docker compose config --quiet
+
+      - name: Validate infra/docker-compose.yml
+        run: docker compose -f infra/docker-compose.yml config --quiet
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # 4. Status Gate (Single Required Check for Branch Protection)
+  # ──────────────────────────────────────────────────────────────────────────
+  ci-status:
+    name: CI Status Gate
+    needs: [typescript-ci, python-ci, infrastructure-ci]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verify all checks succeeded
         run: |
-          npm ci
-          npm run build
+          if [ "${{ needs.typescript-ci.result }}" != "success" ] || \
+             [ "${{ needs.python-ci.result }}" != "success" ] || \
+             [ "${{ needs.infrastructure-ci.result }}" != "success" ]; then
+            echo "::error::One or more CI jobs failed or were cancelled."
+            exit 1
+          fi
+          echo "All Hoppy CI checks completed successfully!"
 ```
 
 ### 7.2 Initial Commit Steps
@@ -2825,6 +2825,7 @@ git push -u origin main
 Use this checklist to confirm Phase 1 is complete:
 
 ### Infrastructure
+
 - [ ] `docker compose up -d` starts all 4 containers (postgres, mongodb, redis, rabbitmq)
 - [ ] `docker compose ps` shows all containers as healthy
 - [ ] PostgreSQL is accessible at `localhost:5432`
@@ -2833,6 +2834,7 @@ Use this checklist to confirm Phase 1 is complete:
 - [ ] RabbitMQ management UI loads at `http://localhost:15672`
 
 ### User Service
+
 - [ ] `npm run dev` starts the User Service on port 3001
 - [ ] `GET /health` returns `{ status: "healthy" }`
 - [ ] `POST /api/users/register` creates a user and returns tokens
@@ -2844,6 +2846,7 @@ Use this checklist to confirm Phase 1 is complete:
 - [ ] Passwords are never returned in any response
 
 ### API Gateway
+
 - [ ] `npm run dev` starts the gateway on port 3000
 - [ ] `GET /health` returns healthy
 - [ ] Requests to `/api/users/*` are proxied to User Service
@@ -2853,6 +2856,7 @@ Use this checklist to confirm Phase 1 is complete:
 - [ ] Public routes (`/register`, `/login`) pass through without JWT
 
 ### Testing & CI
+
 - [ ] `npm test` passes all integration tests
 - [ ] Register → Login → Get Profile flow succeeds end-to-end
 - [ ] Duplicate email/username returns 409
@@ -2860,6 +2864,7 @@ Use this checklist to confirm Phase 1 is complete:
 - [ ] GitHub Actions workflow runs lint + test on PR
 
 ### Docker Build
+
 - [ ] `docker compose build` builds both service images
 - [ ] `docker compose up` runs the entire stack end-to-end
 - [ ] Service-to-service communication works inside Docker network
@@ -2873,6 +2878,7 @@ Use this checklist to confirm Phase 1 is complete:
 **Symptom:** `Error: @prisma/client did not initialize yet`
 
 **Fix:**
+
 ```bash
 cd services/user-service
 npx prisma generate
@@ -2883,6 +2889,7 @@ npx prisma generate
 **Symptom:** `Error: connect ECONNREFUSED 127.0.0.1:5432`
 
 **Fix:**
+
 - Verify PostgreSQL container is running: `docker compose ps postgres`
 - When running the service locally (not in Docker), `DATABASE_URL` should use `localhost`
 - When running inside Docker, `DATABASE_URL` should use `postgres` (the service name)
@@ -2892,9 +2899,11 @@ npx prisma generate
 **Symptom:** `ECONNREFUSED` from api-gateway to user-service inside Docker
 
 **Fix:** Ensure both services are on the `hoppy-network`:
+
 ```bash
 docker network inspect hoppy-network
 ```
+
 Inside Docker Compose, use service names as hostnames (e.g., `http://user-service:3001`).
 
 ### 4. JWT Secret Mismatch Between Gateway and User Service
@@ -2908,6 +2917,7 @@ Inside Docker Compose, use service names as hostnames (e.g., `http://user-servic
 **Symptom:** Tests fail with 429 Too Many Requests.
 
 **Fix:** Either increase the rate limit window in test environment or set `NODE_ENV=test` and conditionally disable the limiter:
+
 ```typescript
 if (config.env !== 'test') {
   app.use(globalRateLimiter);
@@ -2919,9 +2929,11 @@ if (config.env !== 'test') {
 **Symptom:** TypeScript errors about missing Prisma types during `npm run dev`.
 
 **Fix:**
+
 ```bash
 npx prisma generate   # Regenerate the client
 ```
+
 Make sure `@prisma/client` is in `dependencies` (not `devDependencies`).
 
 ### 7. Windows-specific Line Ending Issues
@@ -2929,6 +2941,7 @@ Make sure `@prisma/client` is in `dependencies` (not `devDependencies`).
 **Symptom:** ESLint or Prettier errors about `CRLF` vs `LF`.
 
 **Fix:** Add a `.gitattributes` file at the repo root:
+
 ```
 * text=auto eol=lf
 *.ts text eol=lf
@@ -2941,6 +2954,7 @@ Make sure `@prisma/client` is in `dependencies` (not `devDependencies`).
 **Symptom:** `EADDRINUSE` error on startup.
 
 **Fix:** Check what's using the port and either kill it or change the port in `.env`:
+
 ```bash
 # Windows
 netstat -ano | findstr :3001
@@ -2952,11 +2966,13 @@ netstat -ano | findstr :3001
 **Symptom:** `npm install` fails with node-gyp / bcrypt compilation errors.
 
 **Fix:** Use `bcryptjs` (pure JS) as a drop-in replacement:
+
 ```bash
 npm uninstall bcrypt
 npm install bcryptjs
 npm install -D @types/bcryptjs
 ```
+
 Then change imports from `import bcrypt from 'bcrypt'` to `import bcrypt from 'bcryptjs'`.
 
 ### 10. Prisma Migration Drift
@@ -2964,6 +2980,7 @@ Then change imports from `import bcrypt from 'bcrypt'` to `import bcrypt from 'b
 **Symptom:** `prisma migrate dev` warns about drift from the migration history.
 
 **Fix:**
+
 ```bash
 # Reset the dev database (DESTRUCTIVE — dev only!)
 npx prisma migrate reset
