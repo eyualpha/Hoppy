@@ -17,4 +17,3 @@ def health() -> Dict[str, Any]:
         "service": "matching-service",
         "environment": os.getenv("ENVIRONMENT", "development"),
     }
-

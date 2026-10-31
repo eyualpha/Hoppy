@@ -11,4 +11,3 @@ def test_health_endpoint() -> None:
     data = response.json()
     assert data["status"] == "healthy"
     assert data["service"] == "matching-service"
-
