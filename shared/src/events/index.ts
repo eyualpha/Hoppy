@@ -59,4 +59,3 @@ export interface ReviewCreatedPayload {
 }
 
 export type ReviewCreatedEvent = BaseEvent<ReviewCreatedPayload>;
-

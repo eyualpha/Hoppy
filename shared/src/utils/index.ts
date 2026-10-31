@@ -26,4 +26,3 @@ export function formatErrorResponse(
     timestamp: new Date().toISOString(),
   };
 }
-
