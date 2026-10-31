@@ -27,4 +27,3 @@ export const authRateLimiter = rateLimit({
     return (req.headers['x-forwarded-for'] as string) || req.ip || 'unknown';
   },
 });
-

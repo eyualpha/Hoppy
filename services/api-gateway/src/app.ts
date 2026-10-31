@@ -91,4 +91,3 @@ app.use((_req, res) => {
 app.use(gatewayErrorMiddleware);
 
 export default app;
-

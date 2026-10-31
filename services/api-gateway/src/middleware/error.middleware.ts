@@ -18,4 +18,3 @@ export function gatewayErrorMiddleware(
     message: 'Bad gateway — upstream service unavailable',
   });
 }
-
