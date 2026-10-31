@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+node_modules
+dist
+coverage
+*.log
+docker-data
+.vscode
+.idea
+.DS_Store
+Thumbs.db

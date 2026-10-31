@@ -3,11 +3,11 @@
   "version": "1.0.0",
   "private": true,
   "description": "Hoppy API Gateway — routing, edge authentication, and rate limiting",
-  "main": "dist/index.js",
+  "main": "dist/server.js",
   "scripts": {
     "build": "tsc",
-    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
-    "start": "node dist/index.js",
+    "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
+    "start": "node dist/server.js",
     "lint": "eslint src --ext .ts",
     "format": "prettier --write \"src/**/*.ts\"",
     "test": "echo \"No tests specified for api-gateway\" && exit 0"
@@ -37,4 +37,3 @@
     "typescript": "^5.5.4"
   }
 }
-

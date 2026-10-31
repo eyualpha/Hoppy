@@ -2,7 +2,7 @@
   "name": "hoppy",
   "version": "1.0.0",
   "private": true,
-  "description": "Hoppy — Event & Hobby Discovery Platform",
+  "description": "Hoppy - Event & Hobby Discovery Platform",
   "workspaces": [
     "shared",
     "services/api-gateway",
@@ -40,4 +40,3 @@
     "typescript": "^5.5.4"
   }
 }
-
