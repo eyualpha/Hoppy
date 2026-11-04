@@ -26,7 +26,15 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
       return;
     }
 
-    const token = authHeader.split(' ')[1];
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) {
+      res.status(401).json({
+        success: false,
+        message: 'Access token is required',
+      });
+      return;
+    }
+
     const decoded = verifyAccessToken(token);
 
     req.user = {

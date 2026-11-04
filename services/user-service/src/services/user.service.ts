@@ -7,7 +7,7 @@ import { UserRepository } from '../repositories/user.repository';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt.utils';
 import { LoginInput, RegisterInput, UpdateProfileInput } from '../validators/user.validator';
 
-const SALT_ROUNDS = 12;
+export const BCRYPT_SALT_ROUNDS = 12;
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -39,7 +39,7 @@ export class UserService {
       throw new AppError('Username already taken', 409);
     }
 
-    const hashedPassword = await bcrypt.hash(input.password, SALT_ROUNDS);
+    const hashedPassword = await bcrypt.hash(input.password, BCRYPT_SALT_ROUNDS);
 
     const user = await this.userRepository.create({
       email: input.email,
