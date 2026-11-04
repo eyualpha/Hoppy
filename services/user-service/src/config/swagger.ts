@@ -36,10 +36,10 @@ const options: swaggerJsdoc.Options = {
             id: { type: 'string', format: 'uuid' },
             email: { type: 'string', format: 'email' },
             username: { type: 'string' },
-            firstName: { type: 'string' },
-            lastName: { type: 'string' },
+            firstName: { type: 'string', nullable: true },
+            lastName: { type: 'string', nullable: true },
             bio: { type: 'string', nullable: true },
-            avatar: { type: 'string', format: 'uri', nullable: true },
+            avatarUrl: { type: 'string', format: 'uri', nullable: true },
             interests: { type: 'array', items: { type: 'string' } },
             createdAt: { type: 'string', format: 'date-time' },
             updatedAt: { type: 'string', format: 'date-time' },
@@ -47,7 +47,7 @@ const options: swaggerJsdoc.Options = {
         },
         RegisterRequest: {
           type: 'object',
-          required: ['email', 'password', 'username', 'firstName', 'lastName'],
+          required: ['email', 'password', 'username'],
           properties: {
             email: { type: 'string', format: 'email', example: 'alice@example.com' },
             password: {
@@ -56,9 +56,15 @@ const options: swaggerJsdoc.Options = {
               example: 'SecureP@ss1',
             },
             username: { type: 'string', minLength: 3, example: 'alice_wonder' },
-            firstName: { type: 'string', example: 'Alice' },
-            lastName: { type: 'string', example: 'Johnson' },
-            bio: { type: 'string', example: 'Love hiking and cooking' },
+            firstName: { type: 'string', example: 'Alice', nullable: true },
+            lastName: { type: 'string', example: 'Johnson', nullable: true },
+            bio: { type: 'string', example: 'Love hiking and cooking', nullable: true },
+            avatarUrl: {
+              type: 'string',
+              format: 'uri',
+              example: 'https://example.com/avatar.jpg',
+              nullable: true,
+            },
             interests: {
               type: 'array',
               items: { type: 'string' },

@@ -24,8 +24,8 @@ export class AppError extends Error {
 export class UserService {
   private userRepository: UserRepository;
 
-  constructor() {
-    this.userRepository = new UserRepository();
+  constructor(userRepository?: UserRepository) {
+    this.userRepository = userRepository ?? new UserRepository();
   }
 
   async register(input: RegisterInput): Promise<AuthResponse> {
@@ -42,8 +42,14 @@ export class UserService {
     const hashedPassword = await bcrypt.hash(input.password, SALT_ROUNDS);
 
     const user = await this.userRepository.create({
-      ...input,
-      password: hashedPassword,
+      email: input.email,
+      username: input.username,
+      passwordHash: hashedPassword,
+      firstName: input.firstName,
+      lastName: input.lastName,
+      bio: input.bio,
+      avatarUrl: input.avatarUrl,
+      interests: input.interests,
     });
 
     logger.info(`User registered: ${user.id} (${user.email})`);
@@ -75,7 +81,7 @@ export class UserService {
       throw new AppError('Invalid email or password', 401);
     }
 
-    const isPasswordValid = await bcrypt.compare(input.password, user.password);
+    const isPasswordValid = await bcrypt.compare(input.password, user.passwordHash);
     if (!isPasswordValid) {
       throw new AppError('Invalid email or password', 401);
     }
@@ -116,7 +122,7 @@ export class UserService {
 
   private stripPassword(user: User): SafeUser {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { password: _password, ...safeUser } = user;
+    const { passwordHash: _hash, ...safeUser } = user;
     return safeUser;
   }
 }
