@@ -2190,6 +2190,11 @@ export function gatewayLoggingMiddleware(req: Request, res: Response, next: Next
 }
 ```
 
+> [!NOTE]
+> **Architectural Reconciliation — Rate Limiting & Correlation ID Standards:**
+> - **Rate Limiting Window & Storage:** Phase 1 initially outlined in-memory rate limiting with a 15-minute window (`100 req/15m`). However, SRS `REQ-GW-002` and `§6.3` mandate minute-based shared distributed counters backed by Redis (`100 requests/minute/IP` with Redis keys `rl:ip:{ipAddress}` expiring after 60 seconds). The production API Gateway implements the Redis-backed 60-second store (with transparent in-memory fallback for offline test suites) and dedicated auth route throttling (20 req/min).
+> - **Request & Correlation Traceability:** Phase 1 referenced `X-Request-ID`, whereas SRS `REQ-GW-002`, `§4.1`, and `§6.3` require `X-Correlation-ID` and W3C `traceparent` propagation across all distributed hops. The Gateway unifies both by generating or preserving incoming correlation UUIDs across `X-Correlation-ID` and `X-Request-ID`, propagating W3C `traceparent`, and strictly sanitizing any untrusted inbound `X-User-ID` headers to prevent identity spoofing prior to downstream proxying.
+
 ### 4.7 Express Application
 
 ```typescript
