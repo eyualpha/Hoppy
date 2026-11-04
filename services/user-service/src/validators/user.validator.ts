@@ -4,9 +4,10 @@ export const registerSchema = z
   .object({
     email: z
       .string({ required_error: 'Email is required' })
+      .trim()
+      .toLowerCase()
       .email('Invalid email format')
-      .max(255, 'Email must be less than 255 characters')
-      .transform((val) => val.toLowerCase().trim()),
+      .max(255, 'Email must be less than 255 characters'),
     password: z
       .string({ required_error: 'Password is required' })
       .min(8, 'Password must be at least 8 characters')
@@ -17,13 +18,13 @@ export const registerSchema = z
       ),
     username: z
       .string({ required_error: 'Username is required' })
+      .trim()
       .min(3, 'Username must be at least 3 characters')
       .max(50, 'Username must be less than 50 characters')
       .regex(
         /^[a-zA-Z0-9_-]+$/,
         'Username can only contain letters, numbers, underscores, and hyphens',
-      )
-      .transform((val) => val.trim()),
+      ),
     firstName: z
       .string()
       .min(1, 'First name must not be empty')
@@ -51,8 +52,9 @@ export const registerSchema = z
 export const loginSchema = z.object({
   email: z
     .string({ required_error: 'Email is required' })
-    .email('Invalid email format')
-    .transform((val) => val.toLowerCase().trim()),
+    .trim()
+    .toLowerCase()
+    .email('Invalid email format'),
   password: z.string({ required_error: 'Password is required' }).min(1, 'Password is required'),
 });
 
@@ -60,13 +62,13 @@ export const updateProfileSchema = z
   .object({
     username: z
       .string()
+      .trim()
       .min(3, 'Username must be at least 3 characters')
       .max(50, 'Username must be less than 50 characters')
       .regex(
         /^[a-zA-Z0-9_-]+$/,
         'Username can only contain letters, numbers, underscores, and hyphens',
       )
-      .transform((val) => val.trim())
       .optional(),
     firstName: z.string().min(1).max(100).trim().optional().nullable(),
     lastName: z.string().min(1).max(100).trim().optional().nullable(),

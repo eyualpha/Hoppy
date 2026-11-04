@@ -3,9 +3,13 @@ import { NextFunction, Request, Response } from 'express';
 import { AppError, UserService } from '../services/user.service';
 import { loginSchema, registerSchema, updateProfileSchema } from '../validators/user.validator';
 
-const userService = new UserService();
-
 export class UserController {
+  private userService: UserService;
+
+  constructor(userService?: UserService) {
+    this.userService = userService ?? new UserService();
+  }
+
   async register(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const parsed = registerSchema.safeParse(req.body);
@@ -19,7 +23,7 @@ export class UserController {
         return;
       }
 
-      const result = await userService.register(parsed.data);
+      const result = await this.userService.register(parsed.data);
       res.status(201).json({
         success: true,
         message: 'User registered successfully',
@@ -43,7 +47,7 @@ export class UserController {
         return;
       }
 
-      const result = await userService.login(parsed.data);
+      const result = await this.userService.login(parsed.data);
       res.status(200).json({
         success: true,
         message: 'Login successful',
@@ -61,7 +65,7 @@ export class UserController {
         throw new AppError('User ID not found in request', 401);
       }
 
-      const user = await userService.getProfile(userId);
+      const user = await this.userService.getProfile(userId);
       res.status(200).json({
         success: true,
         data: { user },
@@ -89,7 +93,7 @@ export class UserController {
         return;
       }
 
-      const user = await userService.updateProfile(userId, parsed.data);
+      const user = await this.userService.updateProfile(userId, parsed.data);
       res.status(200).json({
         success: true,
         message: 'Profile updated successfully',
