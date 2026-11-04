@@ -80,6 +80,43 @@ const options: swaggerJsdoc.Options = {
             password: { type: 'string', example: 'SecureP@ss1' },
           },
         },
+        UpdateProfileRequest: {
+          type: 'object',
+          properties: {
+            username: { type: 'string', minLength: 3, maxLength: 30, example: 'alice_wonder' },
+            firstName: { type: 'string', maxLength: 50, example: 'Alice', nullable: true },
+            lastName: { type: 'string', maxLength: 50, example: 'Johnson', nullable: true },
+            bio: {
+              type: 'string',
+              maxLength: 500,
+              example: 'Love hiking and cooking',
+              nullable: true,
+            },
+            avatarUrl: {
+              type: 'string',
+              format: 'uri',
+              example: 'https://example.com/avatar.jpg',
+              nullable: true,
+            },
+            interests: {
+              type: 'array',
+              items: { type: 'string' },
+              example: ['hiking', 'cooking'],
+            },
+          },
+        },
+        ProfileResponse: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            data: {
+              type: 'object',
+              properties: {
+                user: { $ref: '#/components/schemas/User' },
+              },
+            },
+          },
+        },
         AuthResponse: {
           type: 'object',
           properties: {

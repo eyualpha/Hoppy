@@ -28,6 +28,21 @@ jobs:
     name: TypeScript Services (Node.js 20)
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: hoppy_user
+          POSTGRES_PASSWORD: hoppy_secret_password
+          POSTGRES_DB: hoppy_users_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -50,11 +65,18 @@ jobs:
       - name: Generate Prisma Client (User Service)
         run: npm run prisma:generate --workspace=services/user-service
 
+      - name: Run Prisma migrations (User Service)
+        run: npx prisma migrate deploy --schema=services/user-service/prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://hoppy_user:hoppy_secret_password@localhost:5432/hoppy_users_test?schema=public
+
       - name: Build shared package and all services
         run: npm run build
 
-      - name: Run unit test suite
+      - name: Run serial isolated test suite
         run: npm test
+        env:
+          DATABASE_URL: postgresql://hoppy_user:hoppy_secret_password@localhost:5432/hoppy_users_test?schema=public
 
   # ──────────────────────────────────────────────────────────────────────────
   # 2. Python Matching Service: Lint, Format & Tests

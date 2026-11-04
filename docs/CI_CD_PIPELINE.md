@@ -23,15 +23,16 @@ flowchart TD
     end
 
     subgraph Matrix["Parallel Execution Tracks"]
-        subgraph TrackNode["TypeScript Services Track (Node.js 20)"]
+        subgraph TrackNode["TypeScript Services Track (Node.js 20 & PostgreSQL 16)"]
             N1["1. Setup Node 20 & npm Cache"]
             N2["2. Install Dependencies (npm ci)"]
             N3["3. Prettier Format Verification"]
             N4["4. ESLint (--max-warnings 0)"]
             N5["5. Prisma Client Generation"]
-            N6["6. TypeScript Build (tsc)"]
-            N7["7. Jest Unit Tests"]
-            N1 --> N2 --> N3 --> N4 --> N5 --> N6 --> N7
+            N6["6. PostgreSQL Migrations (prisma migrate deploy)"]
+            N7["7. TypeScript Build (User & Gateway)"]
+            N8["8. Jest Serial Isolated Tests (--runInBand)"]
+            N1 --> N2 --> N3 --> N4 --> N5 --> N6 --> N7 --> N8
         end
 
         subgraph TrackPy["Matching Service Track (Python 3.12)"]

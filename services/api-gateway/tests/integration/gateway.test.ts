@@ -15,6 +15,7 @@ interface DispatchResponse {
     service?: string;
     message?: string;
     timestamp?: string;
+    data?: Record<string, unknown>;
     [key: string]: unknown;
   };
 }
