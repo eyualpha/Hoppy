@@ -3,6 +3,7 @@ import { config } from './config';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { logger } from './config/logger';
 import { closeRabbitMQ, connectToRabbitMQ } from './events/user.events';
+import { handleGracefulShutdown } from './utils/shutdown';
 
 async function main(): Promise<void> {
   // Connect to database lifecycle
@@ -22,28 +23,14 @@ async function main(): Promise<void> {
   });
 
   const shutdown = async (signal: string) => {
-    logger.info(`Received ${signal}. Shutting down gracefully...`);
-    server.close(async () => {
-      try {
-        await closeRabbitMQ();
-        await disconnectDatabase();
-        logger.info('User Service server closed gracefully');
-        process.exit(0);
-      } catch (err) {
-        logger.error('Error during graceful shutdown', { error: (err as Error).message });
-        process.exit(1);
-      }
+    await handleGracefulShutdown(signal, server, {
+      closeRabbitMQ,
+      disconnectDatabase,
     });
-
-    // Force shutdown after 10s if hanging
-    setTimeout(() => {
-      logger.error('Could not close connections in time, forcing shutdown');
-      process.exit(1);
-    }, 10000).unref();
   };
 
-  process.on('SIGTERM', () => shutdown('SIGTERM'));
-  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
+  process.on('SIGINT', () => void shutdown('SIGINT'));
 }
 
 main().catch((error) => {
