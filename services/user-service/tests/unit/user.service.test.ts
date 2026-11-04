@@ -198,7 +198,51 @@ describe('UserService', () => {
       );
     });
 
-    it('should update profile and reject duplicate username update from another user', async () => {
+    it('should successfully update profile fields, emit user.updated event, and return safe user', async () => {
+      mockUserRepository.findById.mockResolvedValue(mockDbUser);
+      const updatedUser = {
+        ...mockDbUser,
+        bio: 'Updated bio text',
+        interests: ['hiking', 'cycling'],
+      };
+      mockUserRepository.update.mockResolvedValue(updatedUser);
+
+      const result = await userService.updateProfile(mockDbUser.id, {
+        bio: 'Updated bio text',
+        interests: ['hiking', 'cycling'],
+      });
+
+      expect(mockUserRepository.findById).toHaveBeenCalledWith(mockDbUser.id);
+      expect(mockUserRepository.update).toHaveBeenCalledWith(mockDbUser.id, {
+        bio: 'Updated bio text',
+        interests: ['hiking', 'cycling'],
+      });
+      expect(publishUserEvent).toHaveBeenCalledWith('user.updated', {
+        userId: updatedUser.id,
+        email: updatedUser.email,
+        username: updatedUser.username,
+        interests: updatedUser.interests,
+      });
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result.bio).toBe('Updated bio text');
+    });
+
+    it('should accept unchanged own username without throwing conflict', async () => {
+      mockUserRepository.findById.mockResolvedValue(mockDbUser);
+      mockUserRepository.update.mockResolvedValue(mockDbUser);
+
+      const result = await userService.updateProfile(mockDbUser.id, {
+        username: mockDbUser.username,
+      });
+
+      // findByUsername check was bypassed because username === existingUser.username
+      expect(mockUserRepository.findByUsername).not.toHaveBeenCalled();
+      expect(mockUserRepository.update).toHaveBeenCalled();
+      expect(result.username).toBe(mockDbUser.username);
+    });
+
+    it('should update profile and reject duplicate username update from another user with 409', async () => {
+      mockUserRepository.findById.mockResolvedValue(mockDbUser);
       mockUserRepository.findByUsername.mockResolvedValue({
         ...mockDbUser,
         id: 'other-user-uuid',
@@ -207,6 +251,15 @@ describe('UserService', () => {
       await expect(
         userService.updateProfile(mockDbUser.id, { username: 'taken_username' }),
       ).rejects.toThrow(new AppError('Username already taken', 409));
+    });
+
+    it('should throw 404 if user to update does not exist', async () => {
+      mockUserRepository.findById.mockResolvedValue(null);
+
+      await expect(
+        userService.updateProfile('non-existent-user-id', { bio: 'Hello' }),
+      ).rejects.toThrow(new AppError('User not found', 404));
+      expect(mockUserRepository.update).not.toHaveBeenCalled();
     });
   });
 });

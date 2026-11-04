@@ -25,6 +25,15 @@ export interface UserRegisteredPayload {
 
 export type UserRegisteredEvent = BaseEvent<UserRegisteredPayload>;
 
+export interface UserUpdatedPayload {
+  userId: string;
+  email: string;
+  username: string;
+  interests: string[];
+}
+
+export type UserUpdatedEvent = BaseEvent<UserUpdatedPayload>;
+
 export interface EventCreatedPayload {
   id: string;
   title: string;

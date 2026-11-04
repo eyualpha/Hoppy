@@ -108,7 +108,12 @@ export class UserService {
   }
 
   async updateProfile(userId: string, input: UpdateProfileInput): Promise<SafeUser> {
-    if (input.username) {
+    const existingUser = await this.userRepository.findById(userId);
+    if (!existingUser) {
+      throw new AppError('User not found', 404);
+    }
+
+    if (input.username && input.username !== existingUser.username) {
       const existing = await this.userRepository.findByUsername(input.username);
       if (existing && existing.id !== userId) {
         throw new AppError('Username already taken', 409);
@@ -117,6 +122,17 @@ export class UserService {
 
     const user = await this.userRepository.update(userId, input);
     logger.info(`User profile updated: ${user.id}`);
+
+    // Publish user.updated domain event asynchronously (e.g. for matching service in Phase 3)
+    publishUserEvent('user.updated', {
+      userId: user.id,
+      email: user.email,
+      username: user.username,
+      interests: user.interests,
+    }).catch((err) => {
+      logger.warn('Failed to publish user.updated event', { error: err.message });
+    });
+
     return this.stripPassword(user);
   }
 
