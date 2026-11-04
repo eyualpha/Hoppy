@@ -328,6 +328,152 @@ describe('Authentication Routes Integration', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.message).toBe('Access token is required');
     });
+
+    it('should return 404 when authenticated user is not found in database', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(null);
+
+      const token = generateAccessToken({
+        userId: 'missing-user-uuid',
+        email: 'missing@example.com',
+      });
+
+      const res = await dispatchRequest({
+        method: 'GET',
+        url: '/api/users/profile',
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+      });
+
+      expect(res.statusCode).toBe(404);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toBe('User not found');
+    });
+  });
+
+  describe('PATCH /api/users/profile', () => {
+    it('should return 200 with updated safe profile and support nullable bio and avatarUrl', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(mockUserRecord); // findById in service
+      (prisma.user.update as jest.Mock).mockResolvedValueOnce({
+        ...mockUserRecord,
+        bio: null,
+        avatarUrl: null,
+        interests: ['gardening'],
+      });
+
+      const token = generateAccessToken({
+        userId: mockUserRecord.id,
+        email: mockUserRecord.email,
+      });
+
+      const res = await dispatchRequest({
+        method: 'PATCH',
+        url: '/api/users/profile',
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+        body: {
+          bio: null,
+          avatarUrl: null,
+          interests: ['gardening'],
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.success).toBe(true);
+      expect(res.body.data?.user?.bio).toBeNull();
+      expect(res.body.data?.user?.avatarUrl).toBeNull();
+      expect(res.body.data?.user).not.toHaveProperty('passwordHash');
+    });
+
+    it('should accept unchanged own username', async () => {
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(mockUserRecord); // findById
+      (prisma.user.update as jest.Mock).mockResolvedValueOnce(mockUserRecord);
+
+      const token = generateAccessToken({
+        userId: mockUserRecord.id,
+        email: mockUserRecord.email,
+      });
+
+      const res = await dispatchRequest({
+        method: 'PATCH',
+        url: '/api/users/profile',
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+        body: {
+          username: mockUserRecord.username,
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.success).toBe(true);
+    });
+
+    it('should return 409 Conflict if new username belongs to another user', async () => {
+      (prisma.user.findUnique as jest.Mock)
+        .mockResolvedValueOnce(mockUserRecord) // findById
+        .mockResolvedValueOnce({
+          ...mockUserRecord,
+          id: 'another-user-uuid',
+          username: 'taken_user',
+        }); // findByUsername
+
+      const token = generateAccessToken({
+        userId: mockUserRecord.id,
+        email: mockUserRecord.email,
+      });
+
+      const res = await dispatchRequest({
+        method: 'PATCH',
+        url: '/api/users/profile',
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+        body: {
+          username: 'taken_user',
+        },
+      });
+
+      expect(res.statusCode).toBe(409);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toBe('Username already taken');
+    });
+
+    it('should return 400 when patch payload fails validation', async () => {
+      const token = generateAccessToken({
+        userId: mockUserRecord.id,
+        email: mockUserRecord.email,
+      });
+
+      const res = await dispatchRequest({
+        method: 'PATCH',
+        url: '/api/users/profile',
+        headers: {
+          authorization: `Bearer ${token}`,
+        },
+        body: {
+          avatarUrl: 'not-a-valid-url',
+          interests: Array.from({ length: 25 }, (_, i) => `interest-${i}`),
+        },
+      });
+
+      expect(res.statusCode).toBe(400);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toBe('Validation failed');
+      expect(res.body.errors).toBeDefined();
+    });
+
+    it('should return 401 when Authorization header is missing on PATCH', async () => {
+      const res = await dispatchRequest({
+        method: 'PATCH',
+        url: '/api/users/profile',
+        body: { bio: 'New bio' },
+      });
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body.success).toBe(false);
+    });
   });
 
   describe('Absence of unspecified endpoints', () => {
