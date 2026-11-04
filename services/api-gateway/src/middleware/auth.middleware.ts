@@ -5,7 +5,15 @@ import { config } from '../config';
 import { logger } from '../config/logger';
 import { proxyRoutes } from '../config/proxy.config';
 
-const PUBLIC_PATHS = ['/api/users/register', '/api/users/login', '/health', '/api-docs'];
+const PUBLIC_PATHS = [
+  '/api/users/register',
+  '/api/users/login',
+  '/api/users/api-docs',
+  '/api/users/api-docs.json',
+  '/health',
+  '/api-docs',
+  '/api-docs.json',
+];
 
 /**
  * Gateway-level JWT validation and identity extraction middleware.

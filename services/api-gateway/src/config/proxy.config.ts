@@ -14,6 +14,16 @@ export const proxyRoutes: ProxyRoute[] = [
     auth: false, // Handled per-route in user-service
   },
   {
+    path: '/api-docs',
+    target: config.services.userService,
+    auth: false,
+  },
+  {
+    path: '/api-docs.json',
+    target: config.services.userService,
+    auth: false,
+  },
+  {
     path: '/api/hobbies',
     target: config.services.hobbyService,
     auth: false,

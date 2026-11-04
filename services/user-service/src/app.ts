@@ -37,9 +37,9 @@ app.get('/health', (_req, res) => {
   });
 });
 
-// Swagger documentation
-app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-app.get('/api-docs.json', (_req, res) => {
+// Swagger documentation (Direct & Proxied via Gateway)
+app.use(['/api-docs', '/api/users/api-docs'], swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get(['/api-docs.json', '/api/users/api-docs.json'], (_req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.send(swaggerSpec);
 });
