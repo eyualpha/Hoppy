@@ -44,6 +44,8 @@ describe('gatewayAuthMiddleware', () => {
     it.each([
       ['/api/users/register', 'POST'],
       ['/api/users/login', 'POST'],
+      ['/api/users/api-docs', 'GET'],
+      ['/api/users/api-docs.json', 'GET'],
       ['/health', 'GET'],
       ['/api-docs', 'GET'],
       ['/api-docs.json', 'GET'],

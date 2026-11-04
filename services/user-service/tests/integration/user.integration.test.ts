@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import http from 'http';
 import net from 'net';
 
@@ -88,10 +89,7 @@ function dispatchRequest(options: {
       );
     };
 
-    app(
-      req as unknown as import('express').Request,
-      res as unknown as import('express').Response,
-    );
+    app(req as unknown as import('express').Request, res as unknown as import('express').Response);
 
     if (bodyStr) {
       process.nextTick(() => {
@@ -110,7 +108,7 @@ class SupertestCompatBuilder {
   private method: string;
   private url: string;
   private reqHeaders: Record<string, string> = {};
-  private reqBody?: any;
+  private reqBody?: unknown;
 
   constructor(method: string, url: string) {
     this.method = method;
@@ -122,25 +120,32 @@ class SupertestCompatBuilder {
     return this;
   }
 
-  send(data: any): this {
+  send(data: unknown): this {
     this.reqBody = data;
     return this;
   }
 
   async expect(expectedStatus: number): Promise<DispatchResponse> {
     try {
-      let stReq = (supertest(app) as any)[this.method.toLowerCase()](this.url);
+      const caller = supertest(app) as unknown as Record<
+        string,
+        (url: string) => {
+          set: (k: string, v: string) => unknown;
+          send: (data: unknown) => Promise<DispatchResponse>;
+        }
+      >;
+      let stReq = caller[this.method.toLowerCase()](this.url);
       for (const [k, v] of Object.entries(this.reqHeaders)) {
-        stReq = stReq.set(k, v);
+        stReq = stReq.set(k, v) as unknown as typeof stReq;
       }
-      if (this.reqBody) {
-        stReq = stReq.send(this.reqBody);
-      }
-      const stRes = await stReq;
+      const stRes = this.reqBody
+        ? await stReq.send(this.reqBody)
+        : await (stReq as unknown as Promise<DispatchResponse>);
       expect(stRes.statusCode).toBe(expectedStatus);
       return stRes;
-    } catch (err: any) {
-      if (err.code === 'EACCES') {
+    } catch (err: unknown) {
+      const errorObj = err as { code?: string };
+      if (errorObj?.code === 'EACCES') {
         const res = await dispatchRequest({
           method: this.method,
           url: this.url,
@@ -162,8 +167,22 @@ const request = {
   delete: (url: string) => new SupertestCompatBuilder('DELETE', url),
 };
 
+interface InMemoryUserRecord {
+  id: string;
+  email: string;
+  username: string;
+  passwordHash: string;
+  firstName: string | null;
+  lastName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+  interests: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // In-memory user store fallback for testing when live PostgreSQL is offline
-const inMemoryUsers = new Map<string, any>();
+const inMemoryUsers = new Map<string, InMemoryUserRecord>();
 
 jest.mock('../../src/events/user.events', () => ({
   publishUserEvent: jest.fn().mockResolvedValue(undefined),
@@ -196,8 +215,9 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
       isDatabaseConnected = false;
 
       // Provide in-memory Prisma store mock if database is not reachable
-      (jest.spyOn(prisma.user, 'create') as any).mockImplementation(async ({ data }: any) => {
-        const created = {
+      (jest.spyOn(prisma.user, 'create') as jest.Mock).mockImplementation(async (args: any) => {
+        const { data } = args;
+        const created: InMemoryUserRecord = {
           id: 'test-uuid-1234',
           email: data.email.toLowerCase(),
           username: data.username.toLowerCase(),
@@ -216,17 +236,25 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
         return created;
       });
 
-      (jest.spyOn(prisma.user, 'findUnique') as any).mockImplementation(async ({ where }: any) => {
-        if (where.id) return inMemoryUsers.get(where.id) || null;
-        if (where.email) return inMemoryUsers.get(where.email.toLowerCase()) || null;
-        if (where.username) return inMemoryUsers.get(where.username.toLowerCase()) || null;
+      (jest.spyOn(prisma.user, 'findUnique') as jest.Mock).mockImplementation(async (args: any) => {
+        const { where } = args;
+        if (where.id) {
+          return inMemoryUsers.get(where.id) || null;
+        }
+        if (where.email) {
+          return inMemoryUsers.get(where.email.toLowerCase()) || null;
+        }
+        if (where.username) {
+          return inMemoryUsers.get(where.username.toLowerCase()) || null;
+        }
         return null;
       });
 
-      (jest.spyOn(prisma.user, 'update') as any).mockImplementation(async ({ where, data }: any) => {
+      (jest.spyOn(prisma.user, 'update') as jest.Mock).mockImplementation(async (args: any) => {
+        const { where, data } = args;
         const existing = inMemoryUsers.get(where.id);
         if (!existing) throw new Error('Record not found');
-        const updated = {
+        const updated: InMemoryUserRecord = {
           ...existing,
           ...data,
           updatedAt: new Date(),
@@ -237,7 +265,7 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
         return updated;
       });
 
-      (jest.spyOn(prisma.user, 'deleteMany') as any).mockImplementation(async () => {
+      (jest.spyOn(prisma.user, 'deleteMany') as jest.Mock).mockImplementation(async () => {
         inMemoryUsers.clear();
         return { count: 1 };
       });
@@ -260,10 +288,7 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
   // ─────────────────────────────────────────────
   describe('POST /api/users/register', () => {
     it('should register a new user and return tokens', async () => {
-      const res = await request
-        .post('/api/users/register')
-        .send(testUser)
-        .expect(201);
+      const res = await request.post('/api/users/register').send(testUser).expect(201);
 
       expect(res.body.success).toBe(true);
       expect(res.body.message).toBe('User registered successfully');
