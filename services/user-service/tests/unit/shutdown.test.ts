@@ -65,4 +65,3 @@ describe('handleGracefulShutdown', () => {
     expect(exitMock).toHaveBeenCalledWith(1);
   });
 });
-
