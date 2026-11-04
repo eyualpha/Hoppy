@@ -114,7 +114,7 @@ router.get('/profile', authMiddleware, (req, res, next) =>
  *               bio:
  *                 type: string
  *                 nullable: true
- *               avatar:
+ *               avatarUrl:
  *                 type: string
  *                 format: uri
  *                 nullable: true
