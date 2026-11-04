@@ -1,7 +1,11 @@
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { createProxyMiddleware, Options as ProxyOptions } from 'http-proxy-middleware';
+import {
+  createProxyMiddleware,
+  fixRequestBody,
+  Options as ProxyOptions,
+} from 'http-proxy-middleware';
 
 import { config } from './config';
 import { logger } from './config/logger';
@@ -14,29 +18,39 @@ import { requestIdMiddleware } from './middleware/request-id.middleware';
 
 const app = express();
 
-// Security
+// ── Security Headers & CORS ──
 app.use(helmet());
 app.use(
   cors({
     origin: config.cors.origin,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-ID',
+      'X-Correlation-ID',
+      'traceparent',
+    ],
     credentials: true,
   }),
 );
 
-// Request ID
+// ── Request Correlation & Identity Sanitization ──
 app.use(requestIdMiddleware);
 
-// Logging
+// ── Body Parsing ──
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+// ── Observability & Logging ──
 app.use(gatewayLoggingMiddleware);
 
-// Rate limiting
+// ── Rate Limiting (Redis-backed 60-second window counters per SRS §6.3) ──
 app.use(globalRateLimiter);
 app.use('/api/users/login', authRateLimiter);
 app.use('/api/users/register', authRateLimiter);
 
-// Gateway health check
+// ── Gateway Health Check ──
 app.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'healthy',
@@ -46,10 +60,10 @@ app.get('/health', (_req, res) => {
   });
 });
 
-// JWT validation
+// ── Edge Authentication & Token Validation ──
 app.use(gatewayAuthMiddleware);
 
-// Proxy routes
+// ── Microservice Proxy Routes ──
 for (const route of proxyRoutes) {
   const proxyOptions: ProxyOptions = {
     target: route.target,
@@ -57,20 +71,45 @@ for (const route of proxyRoutes) {
     pathRewrite: route.pathRewrite,
     on: {
       proxyReq: (proxyReq, req) => {
-        const requestId = (req as express.Request).headers['x-request-id'];
-        if (requestId) {
-          proxyReq.setHeader('X-Request-ID', requestId as string);
+        if (!proxyReq.headersSent) {
+          // Forward correlation and request IDs
+          const correlationId = (req as express.Request).headers['x-correlation-id'];
+          if (correlationId) {
+            proxyReq.setHeader('x-correlation-id', correlationId as string);
+            proxyReq.setHeader('x-request-id', correlationId as string);
+          }
+
+          // Forward traceparent
+          const traceparent = (req as express.Request).headers['traceparent'];
+          if (traceparent) {
+            proxyReq.setHeader('traceparent', traceparent as string);
+          }
+
+          // Forward verified user ID if authenticated; ensure unauthenticated has no x-user-id
+          const userId = (req as express.Request).headers['x-user-id'];
+          if (userId) {
+            proxyReq.setHeader('x-user-id', userId as string);
+          } else if (typeof proxyReq.removeHeader === 'function') {
+            proxyReq.removeHeader('x-user-id');
+          }
         }
+
+        // Fix and restream parsed JSON request body
+        fixRequestBody(proxyReq, req);
       },
       error: (err, _req, res) => {
         logger.error(`Proxy error for ${route.path}`, {
           target: route.target,
           error: err.message,
         });
-        (res as express.Response).status(502).json({
-          success: false,
-          message: `Service unavailable: ${route.path}`,
-        });
+
+        // 502 Bad Gateway when upstream microservice is unavailable
+        if (!(res as express.Response).headersSent) {
+          (res as express.Response).status(502).json({
+            success: false,
+            message: 'Bad gateway — upstream service unavailable',
+          });
+        }
       },
     },
   };
@@ -79,7 +118,7 @@ for (const route of proxyRoutes) {
   app.use(route.path, createProxyMiddleware(proxyOptions));
 }
 
-// 404 fallback
+// ── 404 Fallback for Unknown Routes ──
 app.use((_req, res) => {
   res.status(404).json({
     success: false,
@@ -87,7 +126,7 @@ app.use((_req, res) => {
   });
 });
 
-// Error handling
+// ── Centralized Gateway Error Handling ──
 app.use(gatewayErrorMiddleware);
 
 export default app;

@@ -27,4 +27,11 @@ export const config = {
   redis: {
     url: process.env.REDIS_URL || 'redis://localhost:6379',
   },
+
+  rateLimit: {
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '60000', 10), // 60 seconds per SRS §6.3
+    max: parseInt(process.env.RATE_LIMIT_MAX || '100', 10), // 100 req/min per SRS REQ-GW-002
+    authWindowMs: parseInt(process.env.AUTH_RATE_LIMIT_WINDOW_MS || '60000', 10),
+    authMax: parseInt(process.env.AUTH_RATE_LIMIT_MAX || '20', 10),
+  },
 } as const;
