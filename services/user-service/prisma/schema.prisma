@@ -24,3 +24,14 @@ model User {
   @@index([username], name: "idx_users_username")
   @@map("users")
 }
+
+model OutboxEvent {
+  eventId     String    @id @map("event_id") @db.Uuid
+  eventType   String    @map("event_type") @db.VarChar(100)
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+
+  @@index([publishedAt, createdAt], map: "idx_outbox_events_pending")
+  @@map("outbox_events")
+}

@@ -1338,6 +1338,12 @@ export default router;
 
 ### 3.14 Event Publisher (RabbitMQ)
 
+> **Historical initial implementation — superseded in Phase 2.** This direct publisher
+> can lose events when the broker is unavailable after a database commit. Use the
+> shared publisher and transactional outbox described in
+> [Phase 2](./phase-2-core-services.md#delivery-guarantees-and-contract-evolution);
+> this snippet does not guarantee delivery.
+
 ```typescript
 // services/user-service/src/events/user.events.ts
 import amqplib, { Channel, Connection } from 'amqplib';
@@ -1345,7 +1351,7 @@ import amqplib, { Channel, Connection } from 'amqplib';
 import { config } from '../config';
 import { logger } from '../config/logger';
 
-const EXCHANGE_NAME = 'user-events';
+const EXCHANGE_NAME = 'hoppy_topic_exchange';
 
 let connection: Connection | null = null;
 let channel: Channel | null = null;

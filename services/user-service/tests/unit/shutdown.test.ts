@@ -64,4 +64,24 @@ describe('handleGracefulShutdown', () => {
     });
     expect(exitMock).toHaveBeenCalledWith(1);
   });
+
+  it('should still disconnect PostgreSQL if RabbitMQ cleanup fails', async () => {
+    closeRabbitMQMock.mockRejectedValueOnce(new Error('RabbitMQ close failed'));
+
+    await handleGracefulShutdown(
+      'SIGINT',
+      mockServer,
+      {
+        closeRabbitMQ: closeRabbitMQMock,
+        disconnectDatabase: disconnectDatabaseMock,
+      },
+      exitMock,
+    );
+
+    expect(disconnectDatabaseMock).toHaveBeenCalled();
+    expect(logger.error).toHaveBeenCalledWith('Error during graceful shutdown', {
+      error: 'RabbitMQ close failed',
+    });
+    expect(exitMock).toHaveBeenCalledWith(1);
+  });
 });

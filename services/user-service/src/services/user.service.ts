@@ -1,7 +1,6 @@
 import bcrypt from 'bcrypt';
 
 import { logger } from '../config/logger';
-import { publishUserEvent } from '../events/user.events';
 import { AuthResponse, SafeUser, User } from '../models/user.model';
 import { UserRepository } from '../repositories/user.repository';
 import { generateAccessToken, generateRefreshToken } from '../utils/jwt.utils';
@@ -58,16 +57,6 @@ export class UserService {
     const accessToken = generateAccessToken(tokenPayload);
     const refreshToken = generateRefreshToken(tokenPayload);
 
-    // Publish domain event asynchronously
-    publishUserEvent('user.registered', {
-      userId: user.id,
-      email: user.email,
-      username: user.username,
-      interests: user.interests,
-    }).catch((err) => {
-      logger.warn('Failed to publish user.registered event', { error: err.message });
-    });
-
     return {
       user: this.stripPassword(user),
       accessToken,
@@ -122,16 +111,6 @@ export class UserService {
 
     const user = await this.userRepository.update(userId, input);
     logger.info(`User profile updated: ${user.id}`);
-
-    // Publish user.updated domain event asynchronously (e.g. for matching service in Phase 3)
-    publishUserEvent('user.updated', {
-      userId: user.id,
-      email: user.email,
-      username: user.username,
-      interests: user.interests,
-    }).catch((err) => {
-      logger.warn('Failed to publish user.updated event', { error: err.message });
-    });
 
     return this.stripPassword(user);
   }

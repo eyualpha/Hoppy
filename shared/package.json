@@ -12,9 +12,11 @@
     "clean": "rimraf dist"
   },
   "dependencies": {
+    "amqplib": "^0.10.4",
     "dotenv": "^16.4.5"
   },
   "devDependencies": {
+    "@types/amqplib": "^0.10.5",
     "@types/node": "^20.14.0",
     "typescript": "^5.5.4"
   }

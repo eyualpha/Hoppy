@@ -20,7 +20,7 @@
 Hoppy/
 ├── services/
 │   ├── api-gateway/              # Updated with hobby & event routes
-│   ├── user-service/             # Updated with RabbitMQ publisher for user.registered
+│   ├── user-service/             # User/profile writes and event outbox
 │   ├── hobby-service/            # NEW: TypeScript + MongoDB (Mongoose)
 │   │   ├── src/
 │   │   │   ├── controllers/      # hobby.controller.ts, category.controller.ts
@@ -49,12 +49,7 @@ Hoppy/
 │       ├── Dockerfile
 │       ├── tsconfig.json
 │       └── package.json
-├── shared/                       # NEW: Shared Event Contracts and Utilities
-│   └── events/
-│       ├── event-types.ts        # Event name constants
-│       ├── user-events.ts        # UserRegisteredEvent payload
-│       ├── event-domain-events.ts# EventCreatedEvent, EventCancelledEvent payloads
-│       └── rabbitmq-bus.ts       # Shared connection and channel publisher abstraction
+├── shared/src/events/            # Versioned contracts, validation, fixtures, publisher
 └── infra/
     └── docker-compose.yml        # Updated with hobby-service & event-service
 ```
@@ -131,6 +126,11 @@ export type EventCancelledEvent = BaseEvent<EventCancelledPayload>;
 ```
 
 ### `shared/events/rabbitmq-bus.ts`
+
+> This initial sketch is superseded by `RabbitMQEventPublisher` in
+> `shared/src/events/rabbitmq-publisher.ts`, which uses a confirm channel and
+> reconnects. Producers must persist events to their local outbox before publishing.
+
 ```typescript
 import amqp, { Channel, Connection } from 'amqplib';
 
@@ -181,6 +181,36 @@ export class EventBus {
 ```
 
 ---
+
+## Delivery Guarantees and Contract Evolution
+
+The canonical topic exchange is `hoppy_topic_exchange`; the Phase 1 `user-events`
+name is retired so all producers and consumers use the SRS topology. Shared event
+contracts currently use envelope version `1`, a generated UUID `eventId`, an ISO-8601
+`timestamp`, a typed `data` payload, and the event name as the routing key. The shared
+fixtures are JSON-round-tripped and parsed by the same runtime validator consumers
+should use.
+
+The User Service uses a **transactional outbox**, not direct post-commit publishing:
+each registration/profile update writes its domain row and complete event envelope
+in one PostgreSQL transaction. A background dispatcher publishes persistent JSON
+messages using RabbitMQ publisher confirmations and marks an outbox record sent only
+after confirmation. If the broker is unavailable, the database write remains
+successful and the event stays pending for retry. A crash after broker confirmation
+but before marking the row can redeliver the event; delivery is therefore at-least-once,
+and consumers must deduplicate by `eventId`. This guarantee is scoped to the User
+Service database and broker connection; Event and Review producers should adopt an
+outbox in their own persistence stores when those write capabilities are implemented.
+
+Additive optional payload fields may be introduced compatibly; removing or changing
+field meaning requires a SemVer-major shared-contract release. An incompatible event
+payload requires a new event version, with old and new versions supported during
+consumer rollout. `review.created` uses `rating` (not `newRating`) alongside
+`aggregateAvg`, matching the SRS dictionary. `user.updated` carries the same identity
+and interests fields as registration so Matching can invalidate its user cache.
+
+The snippets above describe the intended contracts/topology; this section and the
+shared package are authoritative for delivery guarantees and runtime behavior.
 
 ## 2. Hobby Service (MongoDB + Mongoose)
 
@@ -660,4 +690,3 @@ Add the two services:
    ```
 5. **Check RabbitMQ Management (`http://localhost:15672`)**:
    Verify exchange `hoppy_topic_exchange` received message with key `event.created`.
-
