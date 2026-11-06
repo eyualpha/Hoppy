@@ -1,5 +1,6 @@
-import { PrismaClient, User } from '@prisma/client';
+import { Prisma, PrismaClient, User } from '@prisma/client';
 
+import { createDomainEvent, DomainEvents, type DomainEvent } from '@hoppy/shared';
 import { prisma as defaultPrisma } from '../config/database';
 
 export interface CreateUserData {
@@ -79,17 +80,28 @@ export class UserRepository {
    * @returns The created User record.
    */
   async create(data: CreateUserData): Promise<User> {
-    return this.prisma.user.create({
-      data: {
-        email: data.email.toLowerCase().trim(),
-        username: data.username.trim(),
-        passwordHash: data.passwordHash,
-        firstName: data.firstName ?? null,
-        lastName: data.lastName ?? null,
-        bio: data.bio ?? null,
-        avatarUrl: data.avatarUrl ?? null,
-        interests: data.interests ?? [],
-      },
+    return this.prisma.$transaction(async (transaction) => {
+      const user = await transaction.user.create({
+        data: {
+          email: data.email.toLowerCase().trim(),
+          username: data.username.trim(),
+          passwordHash: data.passwordHash,
+          firstName: data.firstName ?? null,
+          lastName: data.lastName ?? null,
+          bio: data.bio ?? null,
+          avatarUrl: data.avatarUrl ?? null,
+          interests: data.interests ?? [],
+        },
+      });
+
+      const event = createDomainEvent(DomainEvents.USER_REGISTERED, {
+        userId: user.id,
+        email: user.email,
+        username: user.username,
+        interests: user.interests,
+      });
+      await this.createOutboxEvent(transaction, event);
+      return user;
     });
   }
 
@@ -101,17 +113,63 @@ export class UserRepository {
    * @returns The updated User record.
    */
   async update(id: string, data: UpdateUserData): Promise<User> {
-    return this.prisma.user.update({
-      where: { id },
+    return this.prisma.$transaction(async (transaction) => {
+      const user = await transaction.user.update({
+        where: { id },
+        data: {
+          ...(data.email && { email: data.email.toLowerCase().trim() }),
+          ...(data.username && { username: data.username.trim() }),
+          ...(data.passwordHash && { passwordHash: data.passwordHash }),
+          ...(data.firstName !== undefined && { firstName: data.firstName }),
+          ...(data.lastName !== undefined && { lastName: data.lastName }),
+          ...(data.bio !== undefined && { bio: data.bio }),
+          ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
+          ...(data.interests !== undefined && { interests: data.interests }),
+        },
+      });
+
+      const event = createDomainEvent(DomainEvents.USER_UPDATED, {
+        userId: user.id,
+        email: user.email,
+        username: user.username,
+        interests: user.interests,
+      });
+      await this.createOutboxEvent(transaction, event);
+      return user;
+    });
+  }
+
+  async findPendingOutboxEvents(limit: number): Promise<
+    Array<{
+      eventId: string;
+      eventType: string;
+      payload: Prisma.JsonValue;
+    }>
+  > {
+    return this.prisma.outboxEvent.findMany({
+      where: { publishedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+      select: { eventId: true, eventType: true, payload: true },
+    });
+  }
+
+  async markOutboxEventPublished(eventId: string, publishedAt: Date): Promise<void> {
+    await this.prisma.outboxEvent.update({
+      where: { eventId },
+      data: { publishedAt },
+    });
+  }
+
+  private async createOutboxEvent(
+    transaction: Prisma.TransactionClient,
+    event: DomainEvent,
+  ): Promise<void> {
+    await transaction.outboxEvent.create({
       data: {
-        ...(data.email && { email: data.email.toLowerCase().trim() }),
-        ...(data.username && { username: data.username.trim() }),
-        ...(data.passwordHash && { passwordHash: data.passwordHash }),
-        ...(data.firstName !== undefined && { firstName: data.firstName }),
-        ...(data.lastName !== undefined && { lastName: data.lastName }),
-        ...(data.bio !== undefined && { bio: data.bio }),
-        ...(data.avatarUrl !== undefined && { avatarUrl: data.avatarUrl }),
-        ...(data.interests !== undefined && { interests: data.interests }),
+        eventId: event.eventId,
+        eventType: event.eventType,
+        payload: JSON.parse(JSON.stringify(event)) as Prisma.InputJsonValue,
       },
     });
   }

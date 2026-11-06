@@ -23,17 +23,28 @@ export async function handleGracefulShutdown(
 
   return new Promise<void>((resolve) => {
     server.close(async () => {
-      try {
-        await cleanupTasks.closeRabbitMQ();
-        await cleanupTasks.disconnectDatabase();
+      let cleanupFailed = false;
+      for (const cleanup of [
+        cleanupTasks.closeRabbitMQ,
+        cleanupTasks.disconnectDatabase,
+      ]) {
+        try {
+          await cleanup();
+        } catch (err) {
+          cleanupFailed = true;
+          logger.error('Error during graceful shutdown', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }
+      }
+
+      if (cleanupFailed) {
+        exitFn(1);
+      } else {
         logger.info('User Service server closed gracefully');
         exitFn(0);
-        resolve();
-      } catch (err) {
-        logger.error('Error during graceful shutdown', { error: (err as Error).message });
-        exitFn(1);
-        resolve();
       }
+      resolve();
     });
   });
 }

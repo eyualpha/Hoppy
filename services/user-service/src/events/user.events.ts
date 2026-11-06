@@ -1,100 +1,38 @@
-import amqplib, { Channel, ChannelModel } from 'amqplib';
+import { RabbitMQEventPublisher } from '@hoppy/shared';
 
 import { config } from '../config';
 import { logger } from '../config/logger';
+import { UserRepository } from '../repositories/user.repository';
+import { OutboxDispatcher } from './outbox-dispatcher';
 
-const EXCHANGE_NAME = 'user-events';
-
-let connection: ChannelModel | null = null;
-let channel: Channel | null = null;
-let reconnectTimer: NodeJS.Timeout | null = null;
+const publisher = new RabbitMQEventPublisher(logger);
+const outboxDispatcher = new OutboxDispatcher(new UserRepository(), publisher);
 
 export async function connectToRabbitMQ(): Promise<void> {
+  outboxDispatcher.start();
   try {
-    const conn = await amqplib.connect(config.rabbitmq.url);
-    const ch = await conn.createChannel();
-
-    await ch.assertExchange(EXCHANGE_NAME, 'topic', { durable: true });
-
-    connection = conn;
-    channel = ch;
-
-    logger.info('Connected to RabbitMQ');
-
-    conn.on('close', () => {
-      logger.warn('RabbitMQ connection closed. Reconnecting in 5s...');
-      channel = null;
-      connection = null;
-      if (!reconnectTimer) {
-        reconnectTimer = setTimeout(() => {
-          reconnectTimer = null;
-          connectToRabbitMQ().catch(() => {});
-        }, 5000);
-      }
-    });
-
-    conn.on('error', (err) => {
-      logger.error('RabbitMQ connection error', { error: err.message });
-    });
+    await publisher.connect(config.rabbitmq.url);
   } catch (error) {
-    logger.error('Failed to connect to RabbitMQ', {
-      error: (error as Error).message,
-    });
-    if (!reconnectTimer) {
-      reconnectTimer = setTimeout(() => {
-        reconnectTimer = null;
-        connectToRabbitMQ().catch(() => {});
-      }, 5000);
-    }
-  }
-}
-
-export async function publishUserEvent(
-  routingKey: string,
-  data: Record<string, unknown>,
-): Promise<void> {
-  if (!channel) {
-    logger.warn('RabbitMQ channel not available. Event not published.', { routingKey });
-    return;
-  }
-
-  try {
-    const message = JSON.stringify({
-      event: routingKey,
-      data,
-      timestamp: new Date().toISOString(),
-    });
-
-    channel.publish(EXCHANGE_NAME, routingKey, Buffer.from(message), {
-      persistent: true,
-      contentType: 'application/json',
-    });
-
-    logger.debug(`Event published: ${routingKey}`, { data });
-  } catch (error) {
-    logger.error('Failed to publish event', {
-      routingKey,
-      error: (error as Error).message,
+    logger.warn('Initial RabbitMQ connection failed; publisher will retry', {
+      error: error instanceof Error ? error.message : String(error),
     });
   }
 }
 
 export async function closeRabbitMQ(): Promise<void> {
+  let closeError: unknown;
   try {
-    if (reconnectTimer) {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = null;
-    }
-    if (channel) {
-      await channel.close();
-      channel = null;
-    }
-    if (connection) {
-      await connection.close();
-      connection = null;
-    }
-    logger.info('RabbitMQ connection closed');
+    await outboxDispatcher.stop();
   } catch (error) {
-    logger.error('Error closing RabbitMQ', { error: (error as Error).message });
+    closeError = error;
   }
+  try {
+    await publisher.close();
+  } catch (error) {
+    closeError ??= error;
+  }
+  if (closeError) {
+    throw closeError;
+  }
+  logger.info('RabbitMQ publisher and outbox dispatcher closed');
 }

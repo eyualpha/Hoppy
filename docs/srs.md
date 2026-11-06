@@ -378,9 +378,15 @@ CREATE INDEX "idx_event_geo" ON "Event"("latitude", "longitude");
 | Event Name | Routing Key | Source Service | Consumer Services | Payload Summary |
 |---|---|---|---|---|
 | `user.registered` | `user.registered` | User Service | Notification, Matching | `{ userId, email, username, interests }` |
+| `user.updated` | `user.updated` | User Service | Matching | `{ userId, email, username, interests }` |
 | `event.created` | `event.created` | Event Service | Notification, Matching | `{ id, title, hobbyId, location, startDate }` |
 | `event.cancelled`| `event.cancelled` | Event Service | Notification | `{ eventId, organizerId, reason }` |
 | `review.created` | `review.created` | Review Service | Event, Hobby | `{ targetId, targetType, rating, aggregateAvg }` |
+
+All messages use the shared versioned JSON envelope (`eventId`, `timestamp`, `version`,
+and typed `data`) and the durable `hoppy_topic_exchange` topic exchange. User Service
+registration/profile persistence uses a transactional outbox with at-least-once
+delivery; consumers deduplicate using `eventId`.
 
 ---
 
@@ -400,4 +406,3 @@ CREATE INDEX "idx_event_geo" ON "Event"("latitude", "longitude");
 
 **End of Specification.**  
 *Hoppy Platform Engineering Team — 2026*
-

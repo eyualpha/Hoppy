@@ -4,6 +4,9 @@ module.exports = {
   roots: ['<rootDir>/src', '<rootDir>/tests'],
   testMatch: ['**/*.test.ts'],
   moduleFileExtensions: ['ts', 'js', 'json', 'node'],
+  moduleNameMapper: {
+    '^@hoppy/shared$': '<rootDir>/../../shared/src/index.ts',
+  },
   // Corrected Jest option from sample typo (setupFilesAfterEnv instead of setupFilesAfterSetup)
   setupFilesAfterEnv: [],
   testTimeout: 30000,

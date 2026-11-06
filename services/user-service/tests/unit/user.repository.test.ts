@@ -1,16 +1,27 @@
 import { prisma } from '../../src/config/database';
 import { UserRepository } from '../../src/repositories/user.repository';
 
-jest.mock('../../src/config/database', () => ({
-  prisma: {
+jest.mock('../../src/config/database', () => {
+  const transaction = {
     user: {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
       delete: jest.fn(),
     },
-  },
-}));
+    outboxEvent: {
+      create: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
+  };
+  return {
+    prisma: {
+      ...transaction,
+      $transaction: jest.fn((callback) => callback(transaction)),
+    },
+  };
+});
 
 describe('UserRepository', () => {
   let repository: UserRepository;
@@ -31,6 +42,7 @@ describe('UserRepository', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     repository = new UserRepository();
+    (prisma.$transaction as jest.Mock).mockImplementation((callback) => callback(prisma));
   });
 
   describe('findById', () => {
@@ -83,6 +95,7 @@ describe('UserRepository', () => {
   describe('create', () => {
     it('should create user with normalized email and trimmed username', async () => {
       (prisma.user.create as jest.Mock).mockResolvedValue(mockUser);
+      (prisma.outboxEvent.create as jest.Mock).mockResolvedValue({});
 
       const createData = {
         email: '  TEST@Example.COM  ',
@@ -104,6 +117,22 @@ describe('UserRepository', () => {
           username: 'testuser',
         },
       });
+      expect(prisma.outboxEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          eventType: 'user.registered',
+          payload: expect.objectContaining({
+            eventType: 'user.registered',
+            version: 1,
+            data: {
+              userId: mockUser.id,
+              email: mockUser.email,
+              username: mockUser.username,
+              interests: mockUser.interests,
+            },
+          }),
+        }),
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(result).toEqual(mockUser);
     });
   });
@@ -112,6 +141,7 @@ describe('UserRepository', () => {
     it('should update user and normalize email/username if provided', async () => {
       const updatedUser = { ...mockUser, bio: 'Updated bio' };
       (prisma.user.update as jest.Mock).mockResolvedValue(updatedUser);
+      (prisma.outboxEvent.create as jest.Mock).mockResolvedValue({});
 
       const result = await repository.update(mockUser.id, {
         email: '  NEW@Example.COM ',
@@ -127,7 +157,47 @@ describe('UserRepository', () => {
           bio: 'Updated bio',
         },
       });
+      expect(prisma.outboxEvent.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          eventType: 'user.updated',
+          payload: expect.objectContaining({
+            eventType: 'user.updated',
+            data: {
+              userId: updatedUser.id,
+              email: updatedUser.email,
+              username: updatedUser.username,
+              interests: updatedUser.interests,
+            },
+          }),
+        }),
+      });
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(result).toEqual(updatedUser);
+    });
+  });
+
+  describe('outbox', () => {
+    it('should return unpublished events in creation order', async () => {
+      (prisma.outboxEvent.findMany as jest.Mock).mockResolvedValue([]);
+
+      await repository.findPendingOutboxEvents(25);
+
+      expect(prisma.outboxEvent.findMany).toHaveBeenCalledWith({
+        where: { publishedAt: null },
+        orderBy: { createdAt: 'asc' },
+        take: 25,
+        select: { eventId: true, eventType: true, payload: true },
+      });
+    });
+
+    it('should mark an event published only after successful delivery', async () => {
+      const publishedAt = new Date();
+      await repository.markOutboxEventPublished('event-id', publishedAt);
+
+      expect(prisma.outboxEvent.update).toHaveBeenCalledWith({
+        where: { eventId: 'event-id' },
+        data: { publishedAt },
+      });
     });
   });
 

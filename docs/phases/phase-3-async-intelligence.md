@@ -373,10 +373,14 @@ export const Review = model<IReview>('Review', ReviewSchema);
 
 ### Eventual Consistency Sync Workflow
 When a review is created in `review-service`:
-1. Save `Review` in MongoDB.
-2. Publish `review.created` event with `{ targetId, targetType, rating }`.
+1. Save `Review` and a `review.created` envelope in the same MongoDB outbox transaction.
+2. Publish the pending event with the shared confirmed publisher; use `{ targetId, targetType, rating, aggregateAvg }`.
 3. **Event Service Consumer**: Listens to `review.created`, recalculates `averageRating` for `Event` in Postgres using `AVG(rating)`.
 4. **Hobby Service Consumer**: Listens to `review.created`, recalculates `popularity = popularity + (rating * 2)`.
+
+The code below illustrates the envelope fields only; direct publishing after saving the
+review is not a delivery guarantee. The production Review Service must persist its
+outbox row atomically with the review before using the shared publisher.
 
 ```typescript
 // Review Service controller snippet
@@ -403,10 +407,11 @@ export async function createReview(req: Request, res: Response) {
     eventId: randomUUID(),
     eventType: 'review.created',
     timestamp: new Date().toISOString(),
+    version: 1,
     data: {
       targetId: review.targetId,
       targetType: review.targetType,
-      newRating: review.rating,
+      rating: review.rating,
       aggregateAvg: Number(avg.toFixed(2))
     }
   });
@@ -471,4 +476,3 @@ export async function createReview(req: Request, res: Response) {
 - [ ] User posts a 5-star review $\rightarrow$ Event Service receives `review.created` and updates `Event.averageRating`.
 - [ ] Trigger an error in Notification Consumer $\rightarrow$ Verify message enters DLQ after 3 retries in RabbitMQ UI.
 - [ ] Call `GET http://localhost:3000/api/recommendations/{userId}/hobbies` $\rightarrow$ Returns ranked recommendations computed with TF-IDF and cached in Redis.
-

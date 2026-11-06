@@ -1,13 +1,8 @@
 import bcrypt from 'bcrypt';
 
-import { publishUserEvent } from '../../src/events/user.events';
 import { UserRepository } from '../../src/repositories/user.repository';
 import { AppError, BCRYPT_SALT_ROUNDS, UserService } from '../../src/services/user.service';
 import { RegisterInput } from '../../src/validators/user.validator';
-
-jest.mock('../../src/events/user.events', () => ({
-  publishUserEvent: jest.fn().mockResolvedValue(undefined),
-}));
 
 jest.mock('../../src/config/logger', () => ({
   logger: {
@@ -92,14 +87,6 @@ describe('UserService', () => {
         bio: validRegisterInput.bio,
         avatarUrl: validRegisterInput.avatarUrl,
         interests: validRegisterInput.interests,
-      });
-
-      // Emits user.registered domain event
-      expect(publishUserEvent).toHaveBeenCalledWith('user.registered', {
-        userId: mockDbUser.id,
-        email: mockDbUser.email,
-        username: mockDbUser.username,
-        interests: mockDbUser.interests,
       });
 
       // Returns safe user without password or passwordHash
@@ -198,7 +185,7 @@ describe('UserService', () => {
       );
     });
 
-    it('should successfully update profile fields, emit user.updated event, and return safe user', async () => {
+    it('should successfully update profile fields and return a safe user', async () => {
       mockUserRepository.findById.mockResolvedValue(mockDbUser);
       const updatedUser = {
         ...mockDbUser,
@@ -216,12 +203,6 @@ describe('UserService', () => {
       expect(mockUserRepository.update).toHaveBeenCalledWith(mockDbUser.id, {
         bio: 'Updated bio text',
         interests: ['hiking', 'cycling'],
-      });
-      expect(publishUserEvent).toHaveBeenCalledWith('user.updated', {
-        userId: updatedUser.id,
-        email: updatedUser.email,
-        username: updatedUser.username,
-        interests: updatedUser.interests,
       });
       expect(result).not.toHaveProperty('passwordHash');
       expect(result.bio).toBe('Updated bio text');

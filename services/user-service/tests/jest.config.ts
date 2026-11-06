@@ -7,6 +7,7 @@ const config: Config = {
   testMatch: ['<rootDir>/tests/**/*.test.ts'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/src/$1',
+    '^@hoppy/shared$': '<rootDir>/../../shared/src/index.ts',
   },
   // Corrected Jest option (setupFilesAfterEnv instead of sample setupFilesAfterSetup typo)
   setupFilesAfterEnv: [],
