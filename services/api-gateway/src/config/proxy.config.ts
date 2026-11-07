@@ -29,6 +29,11 @@ export const proxyRoutes: ProxyRoute[] = [
     auth: false,
   },
   {
+    path: '/api/categories',
+    target: config.services.hobbyService,
+    auth: false,
+  },
+  {
     path: '/api/events',
     target: config.services.eventService,
     auth: false,

@@ -214,6 +214,50 @@ shared package are authoritative for delivery guarantees and runtime behavior.
 
 ## 2. Hobby Service (MongoDB + Mongoose)
 
+### Catalog Mutation Authorization and API Contracts
+
+The current identity/JWT model has no administrator role or catalog ownership
+permissions. Therefore, catalog mutations are **not** authorized merely because a
+caller has a user access token: `POST`, `PATCH`, and `DELETE` operations on hobbies
+and categories require the service-to-service `x-internal-service-key` credential,
+configured as `INTERNAL_SERVICE_KEY`. Missing credentials return `401`; invalid
+credentials return `403`. Reads remain public. The secret must be injected through
+deployment configuration, never sent to browsers or exposed by the API Gateway.
+Do not add user/admin mutation access until a trusted role/authorization model is
+defined. This is a service credential boundary, not per-caller authorization; any
+future management UI must use a trusted backend.
+
+The category REST contract is:
+
+| Method and path | Access | Contract |
+|---|---|---|
+| `GET /api/categories` | Public | Return categories ordered by name; optional `parentId` filters direct children, and `parentId=root` selects roots. |
+| `GET /api/categories/:id` | Public | Return one category with its direct children; unknown/malformed IDs return `404`/`400`. |
+| `POST /api/categories` | Internal key | `{ name, slug?, description?, icon?, parentCategory? }`; omitted slug is generated from name; parent is an existing category ID or `null`. |
+| `PATCH /api/categories/:id` | Internal key | Partial category fields; reject self-parenting and descendant cycles. |
+| `DELETE /api/categories/:id` | Internal key | Hard-delete only when no child categories or hobbies reference it; otherwise return `409`. |
+
+Hobby reads use `GET /api/hobbies`, `GET /api/hobbies/:id`; mutations use
+`POST /api/hobbies`, `PATCH /api/hobbies/:id`, and `DELETE /api/hobbies/:id` with
+the same internal-key requirement. Creation accepts the documented hobby fields
+(`name`, `description`, `category`, `tags`, `difficulty`, `imageUrl`, `popularity`,
+and optional `slug`, generated from `name` when omitted); updates are partial.
+Deletion sets `isDeleted` and preserves the
+record. Normal list/detail/update operations exclude deleted records. Names and
+slugs are unique case-insensitively across active and deleted records to preserve
+historical identity and prevent a recreated slug from pointing at a different
+hobby. Category/hobby validation errors use
+`{ success: false, message, code, details? }`; not-found, conflict, and invalid
+input map to HTTP `404`, `409`, and `400`, respectively.
+If `INTERNAL_SERVICE_KEY` is unset, mutation requests return HTTP `503`
+(`MUTATIONS_UNAVAILABLE`) rather than silently accepting writes.
+Successful operations use `{ success: true, data }`; hobby lists also include
+pagination metadata.
+
+The category API and authorization rules above were established before implementing
+the handlers. The snippets below are illustrative and do not override the specified
+service-key restriction or validation behavior.
+
 ### `services/hobby-service/src/models/Category.ts`
 ```typescript
 import { Schema, model, Document, Types } from 'mongoose';
@@ -350,6 +394,12 @@ export class HobbyService {
 ```
 
 ### `services/hobby-service/src/seed/seed.ts`
+
+The committed seed catalog provides 24 hobby records across eight categories,
+including two child categories. It upserts by stable slug with `$setOnInsert`, so
+reruns do not duplicate records or overwrite edits made after the initial seed. Run with
+`npm run seed --workspace=services/hobby-service`.
+
 ```typescript
 import mongoose from 'mongoose';
 import { Category } from '../models/Category';

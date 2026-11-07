@@ -10,6 +10,8 @@ const PUBLIC_PATHS = [
   '/api/users/login',
   '/api/users/api-docs',
   '/api/users/api-docs.json',
+  '/api/hobbies',
+  '/api/categories',
   '/health',
   '/api-docs',
   '/api-docs.json',
