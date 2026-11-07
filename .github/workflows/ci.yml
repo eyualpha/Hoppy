@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - develop
+      - 'hoppy-*'
       - '**/hoppy-*'
   pull_request:
     branches:
@@ -150,4 +151,3 @@ jobs:
             exit 1
           fi
           echo "All Hoppy CI checks completed successfully!"
-
