@@ -1,35 +1,49 @@
-import http from 'http';
+import mongoose from 'mongoose';
 
-import cors from 'cors';
-import dotenv from 'dotenv';
-import express, { Request, Response } from 'express';
-import helmet from 'helmet';
+import app from './app';
+import { config } from './config';
+import { logger } from './config/logger';
 
-dotenv.config();
+async function start(): Promise<void> {
+  await mongoose.connect(config.mongoUri);
+  logger.info('Connected to MongoDB');
 
-const app = express();
-const port = parseInt(process.env.PORT || '4002', 10);
-
-app.use(helmet());
-app.use(cors());
-app.use(express.json());
-
-app.get('/health', (_req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'healthy',
-    service: 'hobby-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
+  const server = app.listen(config.port, () => {
+    logger.info('Hobby Service running', { port: config.port });
   });
-});
 
-const server = http.createServer(app);
+  const shutdown = (signal: string) => {
+    logger.info(`Received ${signal}; shutting down`);
+    server.close((serverError) => {
+      mongoose.disconnect().then(
+        () => {
+          if (serverError) {
+            logger.error('HTTP server shutdown failed', { error: serverError.message });
+            process.exitCode = 1;
+          }
+          logger.info('Hobby Service shut down');
+        },
+        (databaseError: unknown) => {
+          logger.error('MongoDB disconnect failed', {
+            error: databaseError instanceof Error ? databaseError.message : String(databaseError),
+          });
+          process.exitCode = 1;
+        },
+      );
+    });
+  };
+
+  process.once('SIGINT', () => shutdown('SIGINT'));
+  process.once('SIGTERM', () => shutdown('SIGTERM'));
+}
 
 if (process.env.NODE_ENV !== 'test') {
-  server.listen(port, () => {
-    // eslint-disable-next-line no-console
-    console.log(`[Hobby-Service] Running on port ${port}`);
+  start().catch((error: unknown) => {
+    logger.error('Failed to start Hobby Service', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    process.exitCode = 1;
   });
 }
 
-export default app;
+export { default } from './app';
