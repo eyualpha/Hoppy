@@ -8,6 +8,7 @@ import {
   HobbyUpdateInput,
   slugify,
 } from '../validators/catalog.validator';
+
 import { AppError } from './app-error';
 
 export class HobbyService {
@@ -27,15 +28,15 @@ export class HobbyService {
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sort = query.search
-      ? { score: { $meta: 'textScore' as const } }
-      : { popularity: -1 as const };
+    const hobbyQuery = Hobby.find(filter).populate('category', 'name slug icon parentCategory');
+    if (query.search) {
+      hobbyQuery.sort({ score: { $meta: 'textScore' } });
+    } else {
+      hobbyQuery.sort({ popularity: -1 });
+    }
+
     const [items, total] = await Promise.all([
-      Hobby.find(filter)
-        .populate('category', 'name slug icon parentCategory')
-        .sort(sort)
-        .skip(skip)
-        .limit(query.limit),
+      hobbyQuery.skip(skip).limit(query.limit),
       Hobby.countDocuments(filter),
     ]);
     return {
