@@ -2,6 +2,7 @@ import { Category } from '../../src/models/Category';
 import { Hobby } from '../../src/models/Hobby';
 import { AppError } from '../../src/services/app-error';
 import { HobbyService } from '../../src/services/hobby.service';
+import { HobbyListQuery } from '../../src/validators/catalog.validator';
 
 jest.mock('../../src/models/Category', () => ({
   Category: { exists: jest.fn() },
@@ -19,19 +20,24 @@ jest.mock('../../src/models/Hobby', () => ({
 describe('HobbyService', () => {
   const service = new HobbyService();
 
+  function mockListQuery(items: unknown[] = [], total = items.length) {
+    const query = {
+      populate: jest.fn().mockReturnThis(),
+      sort: jest.fn().mockReturnThis(),
+      skip: jest.fn().mockReturnThis(),
+      limit: jest.fn().mockResolvedValue(items),
+    };
+    (Hobby.find as jest.Mock).mockReturnValue(query);
+    (Hobby.countDocuments as jest.Mock).mockResolvedValue(total);
+    return query;
+  }
+
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
   it('excludes deleted hobbies from list queries', async () => {
-    const query = {
-      populate: jest.fn().mockReturnThis(),
-      sort: jest.fn().mockReturnThis(),
-      skip: jest.fn().mockReturnThis(),
-      limit: jest.fn().mockResolvedValue([]),
-    };
-    (Hobby.find as jest.Mock).mockReturnValue(query);
-    (Hobby.countDocuments as jest.Mock).mockResolvedValue(0);
+    mockListQuery();
 
     const result = await service.list({
       page: 1,
@@ -40,6 +46,73 @@ describe('HobbyService', () => {
 
     expect(Hobby.find).toHaveBeenCalledWith({ isDeleted: false });
     expect(result.pagination.total).toBe(0);
+  });
+
+  it('combines search and filters, populates categories, and paginates results', async () => {
+    const categoryId = '507f1f77bcf86cd799439011';
+    const query = mockListQuery([], 1);
+    const filters: HobbyListQuery = {
+      category: categoryId,
+      difficulty: 'advanced',
+      tag: 'climbing',
+      search: 'mountain trails',
+      page: 2,
+      limit: 5,
+    };
+
+    const result = await service.list(filters);
+
+    expect(Hobby.find).toHaveBeenCalledTimes(1);
+    const filter = (Hobby.find as jest.Mock).mock.calls[0][0];
+    expect(filter).toMatchObject({
+      isDeleted: false,
+      difficulty: 'advanced',
+      tags: 'climbing',
+      $text: { $search: 'mountain trails' },
+    });
+    expect(filter.category.toString()).toBe(categoryId);
+    expect(Hobby.countDocuments).toHaveBeenCalledWith(filter);
+    expect(query.populate).toHaveBeenCalledWith('category', 'name slug icon parentCategory');
+    expect(query.sort).toHaveBeenCalledWith({ score: { $meta: 'textScore' } });
+    expect(query.skip).toHaveBeenCalledWith(5);
+    expect(query.limit).toHaveBeenCalledWith(5);
+    expect(result.pagination).toEqual({ page: 2, limit: 5, total: 1, totalPages: 1 });
+  });
+
+  it('returns an empty result page when combined filters have no matches', async () => {
+    const query = mockListQuery([], 0);
+
+    const result = await service.list({
+      category: '507f1f77bcf86cd799439011',
+      difficulty: 'beginner',
+      tag: 'pottery',
+      search: 'wheel throwing',
+      page: 3,
+      limit: 10,
+    });
+
+    expect(result.items).toEqual([]);
+    expect(result.pagination).toEqual({ page: 3, limit: 10, total: 0, totalPages: 0 });
+    expect(Hobby.find).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isDeleted: false,
+        difficulty: 'beginner',
+        tags: 'pottery',
+        $text: { $search: 'wheel throwing' },
+      }),
+    );
+    expect(query.skip).toHaveBeenCalledWith(20);
+  });
+
+  it('orders default listings by popularity and honors the maximum page size', async () => {
+    const query = mockListQuery([], 103);
+
+    const result = await service.list({ page: 2, limit: 50 });
+
+    expect(query.sort).toHaveBeenCalledWith({ popularity: -1 });
+    expect(query.skip).toHaveBeenCalledWith(50);
+    expect(query.limit).toHaveBeenCalledWith(50);
+    expect(result.pagination).toEqual({ page: 2, limit: 50, total: 103, totalPages: 3 });
   });
 
   it('soft-deletes rather than physically deleting a hobby', async () => {

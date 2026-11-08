@@ -254,6 +254,13 @@ If `INTERNAL_SERVICE_KEY` is unset, mutation requests return HTTP `503`
 Successful operations use `{ success: true, data }`; hobby lists also include
 pagination metadata.
 
+`GET /api/hobbies` accepts optional `search`, `category`, `difficulty`, and
+`tag` filters together with `page` (default `1`) and `limit` (default `10`,
+maximum `50`). Search uses MongoDB's text index across hobby names,
+descriptions, and tags, ordering matches by text score; unsearched listings
+order by popularity descending. Every list query excludes soft-deleted hobbies,
+and results populate category name, slug, icon, and parent-category details.
+
 The category API and authorization rules above were established before implementing
 the handlers. The snippets below are illustrative and do not override the specified
 service-key restriction or validation behavior.
