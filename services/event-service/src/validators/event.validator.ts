@@ -31,10 +31,17 @@ export const createEventSchema = z
     const city = value.city ?? value.location?.city;
     const address = value.address ?? value.location?.address;
     if (latitude === undefined || longitude === undefined || !city || !address) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Location city, address, latitude and longitude are required' });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Location city, address, latitude and longitude are required',
+      });
     }
     if (value.endDate && new Date(value.endDate) <= new Date(value.startDate)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'endDate must be after startDate' });
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: 'endDate must be after startDate',
+      });
     }
   })
   .transform((value) => ({

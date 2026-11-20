@@ -274,9 +274,7 @@ export async function runSeed(mongoUri: string = config.mongoUri): Promise<void>
   try {
     const categoriesBySlug = new Map<string, string>();
     for (const category of seedCategories) {
-      const parentCategory = category.parentSlug
-        ? categoriesBySlug.get(category.parentSlug)
-        : null;
+      const parentCategory = category.parentSlug ? categoriesBySlug.get(category.parentSlug) : null;
       if (category.parentSlug && !parentCategory) {
         throw new Error(`Seed parent category is missing: ${category.parentSlug}`);
       }

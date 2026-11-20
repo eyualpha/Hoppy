@@ -3,11 +3,7 @@ import { NextFunction, Request, Response } from 'express';
 
 import { config } from '../config';
 
-export function internalAuthMiddleware(
-  req: Request,
-  res: Response,
-  next: NextFunction,
-): void {
+export function internalAuthMiddleware(req: Request, res: Response, next: NextFunction): void {
   const configuredKey = config.internalServiceKey;
   if (!configuredKey) {
     res.status(503).json({

@@ -65,10 +65,5 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
 };
 
 function isDuplicateKeyError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === 11000
-  );
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
 }

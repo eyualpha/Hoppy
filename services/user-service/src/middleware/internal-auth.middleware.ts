@@ -14,8 +14,7 @@ export function internalAuthMiddleware(req: Request, res: Response, next: NextFu
     return;
   }
 
-  const providedKey =
-    req.header('x-internal-service-key') ?? req.header('x-internal-api-key');
+  const providedKey = req.header('x-internal-service-key') ?? req.header('x-internal-api-key');
   if (!providedKey) {
     res.status(401).json({
       success: false,

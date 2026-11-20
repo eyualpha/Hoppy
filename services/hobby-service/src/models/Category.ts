@@ -25,10 +25,7 @@ const categorySchema = new Schema<ICategory>(
   { timestamps: true },
 );
 
-categorySchema.index(
-  { name: 1 },
-  { unique: true, collation: { locale: 'en', strength: 2 } },
-);
+categorySchema.index({ name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 categorySchema.index({ slug: 1 }, { unique: true });
 categorySchema.index({ parentCategory: 1, name: 1 });
 

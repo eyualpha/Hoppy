@@ -70,8 +70,11 @@ export class EventService {
     const data: Record<string, unknown> = { ...input };
     if (typeof data.startDate === 'string') data.startDate = new Date(data.startDate);
     if (typeof data.endDate === 'string') data.endDate = new Date(data.endDate);
-    if (data.endDate instanceof Date && data.startDate instanceof Date &&
-        data.endDate <= data.startDate) {
+    if (
+      data.endDate instanceof Date &&
+      data.startDate instanceof Date &&
+      data.endDate <= data.startDate
+    ) {
       throw new AppError('endDate must be after startDate', 400, 'INVALID_EVENT_DATES');
     }
     return this.eventRepository.update(id, data);

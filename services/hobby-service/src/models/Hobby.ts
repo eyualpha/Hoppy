@@ -40,10 +40,7 @@ const hobbySchema = new Schema<IHobby>(
   { timestamps: true },
 );
 
-hobbySchema.index(
-  { name: 1 },
-  { unique: true, collation: { locale: 'en', strength: 2 } },
-);
+hobbySchema.index({ name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 hobbySchema.index({ slug: 1 }, { unique: true });
 hobbySchema.index({ name: 'text', description: 'text', tags: 'text' });
 hobbySchema.index({ category: 1, popularity: -1 });

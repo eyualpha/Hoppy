@@ -7,10 +7,8 @@ import { internalAuthMiddleware } from '../middleware/internal-auth.middleware';
 const router = Router();
 const userController = new UserController();
 
-router.get(
-  '/internal/users/:id/validate',
-  internalAuthMiddleware,
-  (req, res, next) => userController.validateInternal(req, res, next),
+router.get('/internal/users/:id/validate', internalAuthMiddleware, (req, res, next) =>
+  userController.validateInternal(req, res, next),
 );
 
 /**

@@ -100,9 +100,9 @@ export class EventRepository {
     });
   }
 
-  async findPendingOutboxEvents(limit = 25): Promise<
-    Array<{ eventId: string; eventType: string; payload: Prisma.JsonValue }>
-  > {
+  async findPendingOutboxEvents(
+    limit = 25,
+  ): Promise<Array<{ eventId: string; eventType: string; payload: Prisma.JsonValue }>> {
     return this.prisma.outboxEvent.findMany({
       where: { publishedAt: null },
       orderBy: { createdAt: 'asc' },
@@ -118,10 +118,7 @@ export class EventRepository {
     });
   }
 
-  private async createOutboxEvent(
-    tx: Prisma.TransactionClient,
-    event: DomainEvent,
-  ): Promise<void> {
+  private async createOutboxEvent(tx: Prisma.TransactionClient, event: DomainEvent): Promise<void> {
     await tx.outboxEvent.create({
       data: {
         eventId: event.eventId,

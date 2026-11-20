@@ -23,11 +23,13 @@ app.get('/health', (_req, res) => {
 
 app.use(['/api/events', '/events'], eventRoutes);
 
-app.use((err: Error & { statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
-  res.status(err.statusCode ?? 500).json({
-    success: false,
-    message: err.message,
-  });
-});
+app.use(
+  (err: Error & { statusCode?: number }, _req: Request, res: Response, _next: NextFunction) => {
+    res.status(err.statusCode ?? 500).json({
+      success: false,
+      message: err.message,
+    });
+  },
+);
 
 export default app;

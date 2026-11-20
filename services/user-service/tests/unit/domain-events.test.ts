@@ -41,9 +41,9 @@ describe('shared domain event contracts', () => {
   });
 
   it('rejects unknown versions and the legacy review newRating field', () => {
-    expect(() =>
-      parseDomainEvent({ ...DOMAIN_EVENT_FIXTURES[0], version: 2 }),
-    ).toThrow('Unsupported domain event version: 2');
+    expect(() => parseDomainEvent({ ...DOMAIN_EVENT_FIXTURES[0], version: 2 })).toThrow(
+      'Unsupported domain event version: 2',
+    );
 
     const review = DOMAIN_EVENT_FIXTURES.find(
       (fixture) => fixture.eventType === DomainEvents.REVIEW_CREATED,

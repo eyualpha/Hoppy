@@ -24,7 +24,9 @@ export class UserClientService {
 
   async validateUser(userId: string): Promise<UserValidationResult> {
     try {
-      const response = await this.client.get(`/internal/users/${encodeURIComponent(userId)}/validate`);
+      const response = await this.client.get(
+        `/internal/users/${encodeURIComponent(userId)}/validate`,
+      );
       if (response.status === 200 && response.data?.valid === true) {
         return { status: 'valid', valid: true };
       }

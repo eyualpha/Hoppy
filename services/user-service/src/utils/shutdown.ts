@@ -24,10 +24,7 @@ export async function handleGracefulShutdown(
   return new Promise<void>((resolve) => {
     server.close(async () => {
       let cleanupFailed = false;
-      for (const cleanup of [
-        cleanupTasks.closeRabbitMQ,
-        cleanupTasks.disconnectDatabase,
-      ]) {
+      for (const cleanup of [cleanupTasks.closeRabbitMQ, cleanupTasks.disconnectDatabase]) {
         try {
           await cleanup();
         } catch (err) {

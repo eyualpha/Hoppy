@@ -2,11 +2,7 @@ import { Types } from 'mongoose';
 
 import { Category } from '../models/Category';
 import { Hobby } from '../models/Hobby';
-import {
-  CategoryCreateInput,
-  CategoryUpdateInput,
-  slugify,
-} from '../validators/catalog.validator';
+import { CategoryCreateInput, CategoryUpdateInput, slugify } from '../validators/catalog.validator';
 import { AppError } from './app-error';
 
 export class CategoryService {
@@ -56,9 +52,7 @@ export class CategoryService {
       ...categoryFields,
       ...(parentCategory !== undefined
         ? {
-            parentCategory: parentCategory
-              ? new Types.ObjectId(parentCategory)
-              : null,
+            parentCategory: parentCategory ? new Types.ObjectId(parentCategory) : null,
           }
         : {}),
       ...(input.name && !input.slug ? { slug: slugify(input.name) } : {}),

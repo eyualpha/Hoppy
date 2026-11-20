@@ -17,8 +17,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
     try {
       const token = authHeader.slice(7).trim();
       const decoded = jwt.verify(token, config.jwtAccessSecret, { algorithms: ['HS256'] }) as
-        | (JwtPayload & { userId?: string; email?: string })
-        | undefined;
+        (JwtPayload & { userId?: string; email?: string }) | undefined;
       const userId = decoded?.userId || decoded?.sub;
       if (!userId) {
         throw new Error('Token has no user identity');
