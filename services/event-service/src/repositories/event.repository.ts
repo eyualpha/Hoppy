@@ -1,7 +1,7 @@
-import { Prisma, PrismaClient, Event } from '../generated/prisma';
-
 import { createDomainEvent, DomainEvents, type DomainEvent } from '@hoppy/shared';
+
 import { prisma as defaultPrisma } from '../config/database';
+import { EventStatus, Prisma, PrismaClient, Event } from '../generated/prisma';
 
 export interface CreateEventData {
   title: string;
@@ -62,12 +62,18 @@ export class EventRepository {
     return this.prisma.event.findUnique({ where: { id } });
   }
 
-  async list(filters: { hobbyId?: string; city?: string; status?: string } = {}): Promise<Event[]> {
+  async list(
+    filters: {
+      hobbyId?: string;
+      city?: string;
+      status?: EventStatus;
+    } = {},
+  ): Promise<Event[]> {
     return this.prisma.event.findMany({
       where: {
         ...(filters.hobbyId ? { hobbyId: filters.hobbyId } : {}),
         ...(filters.city ? { city: { contains: filters.city, mode: 'insensitive' } } : {}),
-        ...(filters.status ? { status: filters.status as any } : {}),
+        ...(filters.status ? { status: filters.status } : {}),
       },
       orderBy: { startDate: 'asc' },
     });

@@ -26,6 +26,6 @@
     ],
     "no-console": "warn"
   },
-  "ignorePatterns": ["dist", "node_modules", "*.js", "coverage"]
+  "ignorePatterns": ["dist", "node_modules", "*.js", "coverage", "services/event-service/src/generated"]
 }
 

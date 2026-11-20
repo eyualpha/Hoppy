@@ -3,6 +3,7 @@ import { RabbitMQEventPublisher } from '@hoppy/shared';
 import { config } from '../config';
 import { logger } from '../config/logger';
 import { UserRepository } from '../repositories/user.repository';
+
 import { OutboxDispatcher } from './outbox-dispatcher';
 
 const publisher = new RabbitMQEventPublisher(logger);

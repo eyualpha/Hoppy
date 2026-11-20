@@ -3,11 +3,13 @@ import jwt, { JwtPayload } from 'jsonwebtoken';
 
 import { config } from '../config';
 
+/* eslint-disable @typescript-eslint/no-namespace */
 declare global {
   namespace Express {
     interface Request {
       user?: { userId: string; email: string };
     }
+    /* eslint-enable @typescript-eslint/no-namespace */
   }
 }
 

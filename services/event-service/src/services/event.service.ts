@@ -1,7 +1,7 @@
-import { Event } from '../generated/prisma';
-
+import { Event, EventStatus } from '../generated/prisma';
 import { EventRepository } from '../repositories/event.repository';
 import { CreateEventInput } from '../validators/event.validator';
+
 import { AppError } from './app-error';
 import { UserClientService } from './user-client.service';
 
@@ -54,7 +54,7 @@ export class EventService {
     return event;
   }
 
-  async list(filters: { hobbyId?: string; city?: string; status?: string }): Promise<Event[]> {
+  async list(filters: { hobbyId?: string; city?: string; status?: EventStatus }): Promise<Event[]> {
     return this.eventRepository.list(filters);
   }
 

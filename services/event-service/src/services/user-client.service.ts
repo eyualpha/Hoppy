@@ -31,8 +31,8 @@ export class UserClientService {
         return { status: 'valid', valid: true };
       }
       return { status: 'absent', valid: false };
-    } catch (error: any) {
-      const status = error?.response?.status;
+    } catch (error: unknown) {
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
       if (status === 404) {
         return { status: 'absent', valid: false };
       }

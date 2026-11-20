@@ -1,6 +1,6 @@
+import { createDomainEvent, DomainEvents, type DomainEvent } from '@hoppy/shared';
 import { Prisma, PrismaClient, User } from '@prisma/client';
 
-import { createDomainEvent, DomainEvents, type DomainEvent } from '@hoppy/shared';
 import { prisma as defaultPrisma } from '../config/database';
 
 export interface CreateUserData {

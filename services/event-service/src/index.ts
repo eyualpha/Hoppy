@@ -1,12 +1,13 @@
 import http from 'http';
 
+import { RabbitMQEventPublisher } from '@hoppy/shared';
+
 import app from './app';
 import { config } from './config';
 import { connectDatabase, prisma } from './config/database';
 import { logger } from './config/logger';
 import { EventOutboxDispatcher } from './events/outbox-dispatcher';
 import { EventRepository } from './repositories/event.repository';
-import { RabbitMQEventPublisher } from '@hoppy/shared';
 
 const port = parseInt(process.env.PORT || '4003', 10);
 const server = http.createServer(app);

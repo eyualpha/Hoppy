@@ -5,7 +5,10 @@ import { UserClientService } from '../../src/services/user-client.service';
 describe('UserClientService', () => {
   it('distinguishes an absent organizer from successful validation', async () => {
     const absentClient = {
-      get: jest.fn().mockRejectedValue({ response: { status: 404 } }),
+      get: jest.fn().mockRejectedValue({
+        isAxiosError: true,
+        response: { status: 404 },
+      }),
     } as unknown as AxiosInstance;
     await expect(new UserClientService(absentClient).validateUser('missing')).resolves.toEqual({
       status: 'absent',

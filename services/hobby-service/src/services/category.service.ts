@@ -3,6 +3,7 @@ import { Types } from 'mongoose';
 import { Category } from '../models/Category';
 import { Hobby } from '../models/Hobby';
 import { CategoryCreateInput, CategoryUpdateInput, slugify } from '../validators/catalog.validator';
+
 import { AppError } from './app-error';
 
 export class CategoryService {

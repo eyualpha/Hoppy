@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 
+import { EventStatus } from '../generated/prisma';
 import { EventService } from '../services/event.service';
 import {
   cancelEventSchema,
@@ -32,10 +33,18 @@ export class EventController {
 
   async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      const requestedStatus = req.query.status as string | undefined;
+      if (requestedStatus && !Object.values(EventStatus).includes(requestedStatus as EventStatus)) {
+        res.status(400).json({
+          success: false,
+          message: 'Invalid event status',
+        });
+        return;
+      }
       const events = await this.eventService.list({
         hobbyId: req.query.hobbyId as string | undefined,
         city: req.query.city as string | undefined,
-        status: req.query.status as string | undefined,
+        status: requestedStatus as EventStatus | undefined,
       });
       res.status(200).json({ success: true, data: { events } });
     } catch (error) {

@@ -1,12 +1,11 @@
 import { EventEmitter } from 'events';
 
-import amqp, { ChannelModel, ConfirmChannel } from 'amqplib';
-
 import {
   DOMAIN_EVENT_EXCHANGE,
   DOMAIN_EVENT_FIXTURES,
   RabbitMQEventPublisher,
 } from '@hoppy/shared';
+import amqp, { ChannelModel, ConfirmChannel } from 'amqplib';
 
 jest.mock('amqplib', () => ({
   __esModule: true,

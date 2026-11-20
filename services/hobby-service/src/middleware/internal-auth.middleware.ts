@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'crypto';
+
 import { NextFunction, Request, Response } from 'express';
 
 import { config } from '../config';
