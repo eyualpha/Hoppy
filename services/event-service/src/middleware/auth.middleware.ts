@@ -1,0 +1,43 @@
+import { NextFunction, Request, Response } from 'express';
+import jwt, { JwtPayload } from 'jsonwebtoken';
+
+import { config } from '../config';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: { userId: string; email: string };
+    }
+  }
+}
+
+export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (authHeader?.startsWith('Bearer ')) {
+    try {
+      const token = authHeader.slice(7).trim();
+      const decoded = jwt.verify(token, config.jwtAccessSecret, { algorithms: ['HS256'] }) as
+        | (JwtPayload & { userId?: string; email?: string })
+        | undefined;
+      const userId = decoded?.userId || decoded?.sub;
+      if (!userId) {
+        throw new Error('Token has no user identity');
+      }
+      req.user = { userId, email: decoded.email || '' };
+      next();
+      return;
+    } catch {
+      res.status(401).json({ success: false, message: 'Invalid or expired access token' });
+      return;
+    }
+  }
+
+  const gatewayUserId = req.header('x-user-id');
+  if (gatewayUserId) {
+    req.user = { userId: gatewayUserId, email: '' };
+    next();
+    return;
+  }
+
+  res.status(401).json({ success: false, message: 'Access token is required' });
+}

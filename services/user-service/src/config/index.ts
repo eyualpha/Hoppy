@@ -22,4 +22,6 @@ export const config = {
   rabbitmq: {
     url: process.env.RABBITMQ_URL || 'amqp://localhost:5672',
   },
+
+  internalServiceKey: process.env.INTERNAL_SERVICE_KEY,
 } as const;

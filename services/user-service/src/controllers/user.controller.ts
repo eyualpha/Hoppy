@@ -103,4 +103,26 @@ export class UserController {
       next(error);
     }
   }
+
+  async validateInternal(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const user = await this.userService.getProfile(req.params.id);
+      res.status(200).json({
+        success: true,
+        valid: true,
+        data: { id: user.id },
+      });
+    } catch (error) {
+      if (error instanceof AppError && error.statusCode === 404) {
+        res.status(404).json({
+          success: false,
+          valid: false,
+          message: 'User not found',
+          code: 'USER_NOT_FOUND',
+        });
+        return;
+      }
+      next(error);
+    }
+  }
 }

@@ -1,9 +1,9 @@
-import type { DomainEvent } from './index';
+import { DomainEvents, type DomainEvent } from './index';
 
 export const DOMAIN_EVENT_FIXTURES: readonly DomainEvent[] = [
   {
     eventId: '6a727c62-9c2a-48ef-ae25-7bd389091769',
-    eventType: 'user.registered',
+    eventType: DomainEvents.USER_REGISTERED,
     timestamp: '2026-01-15T12:00:00.000Z',
     version: 1,
     data: {
@@ -15,7 +15,7 @@ export const DOMAIN_EVENT_FIXTURES: readonly DomainEvent[] = [
   },
   {
     eventId: 'e0e577f0-392c-41ed-9166-38a3ee729e0e',
-    eventType: 'user.updated',
+    eventType: DomainEvents.USER_UPDATED,
     timestamp: '2026-01-15T12:01:00.000Z',
     version: 1,
     data: {
@@ -27,7 +27,7 @@ export const DOMAIN_EVENT_FIXTURES: readonly DomainEvent[] = [
   },
   {
     eventId: '0da4816a-1547-4a2d-becd-7c24aa1e745e',
-    eventType: 'event.created',
+    eventType: DomainEvents.EVENT_CREATED,
     timestamp: '2026-01-15T12:02:00.000Z',
     version: 1,
     data: {
@@ -43,7 +43,7 @@ export const DOMAIN_EVENT_FIXTURES: readonly DomainEvent[] = [
   },
   {
     eventId: '03a42e67-1c3e-45c4-99ec-2adf3802c99e',
-    eventType: 'event.cancelled',
+    eventType: DomainEvents.EVENT_CANCELLED,
     timestamp: '2026-01-15T12:03:00.000Z',
     version: 1,
     data: {
@@ -54,7 +54,7 @@ export const DOMAIN_EVENT_FIXTURES: readonly DomainEvent[] = [
   },
   {
     eventId: 'e4e79785-c439-44b2-8862-429c7f068bc1',
-    eventType: 'review.created',
+    eventType: DomainEvents.REVIEW_CREATED,
     timestamp: '2026-01-15T12:04:00.000Z',
     version: 1,
     data: {
