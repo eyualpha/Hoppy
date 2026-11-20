@@ -5,7 +5,7 @@
   "description": "Hoppy Event Service — event scheduling, RSVP, and geospatial queries",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "npm run prisma:generate && tsc",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "start": "node dist/index.js",
     "lint": "eslint src --ext .ts",

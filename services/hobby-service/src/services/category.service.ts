@@ -102,7 +102,8 @@ export class CategoryService {
         throw new AppError('Category parent would create a cycle', 400, 'CATEGORY_CYCLE');
       }
       visited.add(currentKey);
-      const parent = await Category.findById(currentId).select('parentCategory');
+      const parent: { parentCategory: Types.ObjectId | null } | null =
+        await Category.findById(currentId).select('parentCategory');
       if (!parent) {
         throw new AppError('Parent category not found', 400, 'INVALID_PARENT_CATEGORY');
       }

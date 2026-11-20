@@ -12,7 +12,6 @@ COPY shared/ ./shared/
 RUN npm run build --workspace=shared
 
 COPY services/event-service/prisma ./services/event-service/prisma
-RUN npx prisma generate --schema ./services/event-service/prisma/schema.prisma
 COPY services/event-service/tsconfig.json ./services/event-service/
 COPY services/event-service/src ./services/event-service/src
 RUN npm run build --workspace=services/event-service
