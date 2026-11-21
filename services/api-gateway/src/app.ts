@@ -68,6 +68,7 @@ for (const route of proxyRoutes) {
   const proxyOptions: ProxyOptions = {
     target: route.target,
     changeOrigin: true,
+    pathFilter: route.path,
     pathRewrite: route.pathRewrite,
     on: {
       proxyReq: (proxyReq, req) => {
@@ -115,7 +116,7 @@ for (const route of proxyRoutes) {
   };
 
   logger.info(`Proxy route configured: ${route.path} -> ${route.target}`);
-  app.use(route.path, createProxyMiddleware(proxyOptions));
+  app.use(createProxyMiddleware(proxyOptions));
 }
 
 // ── 404 Fallback for Unknown Routes ──

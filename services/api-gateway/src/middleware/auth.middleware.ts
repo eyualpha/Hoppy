@@ -5,44 +5,87 @@ import { config } from '../config';
 import { logger } from '../config/logger';
 import { proxyRoutes } from '../config/proxy.config';
 
-const PUBLIC_PATHS = [
+const ALWAYS_PUBLIC_PATHS = [
   '/api/users/register',
   '/api/users/login',
   '/api/users/api-docs',
   '/api/users/api-docs.json',
-  '/api/hobbies',
-  '/api/categories',
+  '/api/hobbies/api-docs',
+  '/api/hobbies/api-docs.json',
+  '/api/events/api-docs',
+  '/api/events/api-docs.json',
   '/health',
   '/api-docs',
   '/api-docs.json',
 ];
 
 /**
- * Gateway-level JWT validation and identity extraction middleware.
- * Verifies access tokens using HS256, attaches verified `x-user-id` for downstream services,
- * and passes the raw Authorization header intact.
+ * Checks if a request path and HTTP method qualify for guest browse access.
+ * Guest browsing permits unauthenticated GET requests on public catalog and event discovery.
+ * Mutations (POST, PUT, PATCH, DELETE) and personal routes (like /rsvps/me) require authentication.
+ */
+function isGuestBrowse(path: string, method: string): boolean {
+  if (method !== 'GET') {
+    return false;
+  }
+
+  // Hobbies and categories browsing is public
+  if (path.startsWith('/api/hobbies') || path.startsWith('/api/categories')) {
+    return true;
+  }
+
+  // Events browsing is public except for personal RSVP state
+  if (path.startsWith('/api/events')) {
+    if (path.endsWith('/rsvps/me') || path.endsWith('/rsvp')) {
+      return false;
+    }
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Gateway-level JWT validation, identity extraction, and access control middleware.
+ * - Allows public endpoints (register, login, health, docs) unconditionally.
+ * - Allows guest browsing on GET for hobbies, categories, and events.
+ * - Enforces authentication on mutations (POST, PUT, PATCH, DELETE) and user-specific endpoints.
+ * - Attaches verified `x-user-id` to downstream headers for authenticated requests.
  */
 export function gatewayAuthMiddleware(req: Request, res: Response, next: NextFunction): void {
-  const currentPath = req.path || req.url || '';
+  const currentPath = (req.path || req.url || '').split('?')[0];
 
-  // If the path does not belong to any known service proxy prefix or public gateway path,
-  // pass through to allow the 404 handler to catch unknown routes.
-  const isKnownService = proxyRoutes.some((route) => currentPath.startsWith(route.path));
-  const isPublic = PUBLIC_PATHS.some((path) => currentPath.startsWith(path));
-
-  if (!isKnownService && !isPublic) {
+  // Allow preflight CORS requests
+  if (req.method === 'OPTIONS') {
     next();
     return;
   }
 
-  // Allow public paths and preflight CORS requests
-  if (isPublic || req.method === 'OPTIONS') {
+  // If path is not a known service prefix or public path, pass through to 404 handler
+  const isKnownService = proxyRoutes.some((route) => currentPath.startsWith(route.path));
+  const isAlwaysPublic = ALWAYS_PUBLIC_PATHS.some((path) => currentPath.startsWith(path));
+  const guestBrowse = isGuestBrowse(currentPath, req.method);
+
+  if (!isKnownService && !isAlwaysPublic) {
+    next();
+    return;
+  }
+
+  // Unconditionally public paths bypass authentication
+  if (isAlwaysPublic) {
     next();
     return;
   }
 
   const authHeader = req.headers.authorization;
 
+  // Guest browse requests without token are allowed through
+  if (guestBrowse && (!authHeader || !authHeader.startsWith('Bearer '))) {
+    next();
+    return;
+  }
+
+  // Mutations, protected paths, or guest browse requests with a Bearer token require validation
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({
       success: false,

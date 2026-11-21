@@ -208,11 +208,19 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
   let userId: string;
 
   beforeAll(async () => {
+    process.env.DATABASE_URL =
+      process.env.DATABASE_URL ||
+      'postgresql://hoppy:hoppy@localhost:5432/hoppy_users?schema=public';
     try {
       await prisma.$connect();
       isDatabaseConnected = true;
     } catch {
       isDatabaseConnected = false;
+
+      (jest.spyOn(prisma, '$transaction') as jest.Mock).mockImplementation(async (callback: any) =>
+        callback(prisma),
+      );
+      (jest.spyOn(prisma.outboxEvent, 'create') as jest.Mock).mockImplementation(async () => ({}));
 
       // Provide in-memory Prisma store mock if database is not reachable
       (jest.spyOn(prisma.user, 'create') as jest.Mock).mockImplementation(async (args: any) => {
