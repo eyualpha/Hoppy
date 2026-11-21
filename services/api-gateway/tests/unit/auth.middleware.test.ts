@@ -49,10 +49,14 @@ describe('gatewayAuthMiddleware', () => {
       ['/api/hobbies', 'GET'],
       ['/api/hobbies/507f1f77bcf86cd799439011', 'GET'],
       ['/api/categories', 'GET'],
+      ['/api/events', 'GET'],
+      ['/api/events/nearby', 'GET'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000', 'GET'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps', 'GET'],
       ['/health', 'GET'],
       ['/api-docs', 'GET'],
       ['/api-docs.json', 'GET'],
-    ])('should allow public path %s without authentication', (path, method) => {
+    ])('should allow public/guest path %s without authentication', (path, method) => {
       mockReq.path = path;
       mockReq.url = path;
       mockReq.method = method;
@@ -170,6 +174,54 @@ describe('gatewayAuthMiddleware', () => {
       runMiddleware();
 
       expect(mockReq.headers['x-user-id']).toBe('user-uuid-1234');
+      expect(nextFn).toHaveBeenCalled();
+      expect(mockRes.status).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['/api/events', 'POST'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000', 'PATCH'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps', 'POST'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps', 'DELETE'],
+      ['/api/hobbies', 'POST'],
+      ['/api/hobbies/507f1f77bcf86cd799439011', 'PATCH'],
+      ['/api/categories', 'POST'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps/me', 'GET'],
+      ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvp', 'GET'],
+    ])(
+      'should require authentication for mutations and user-specific endpoints: %s [%s]',
+      (path, method) => {
+        mockReq.path = path;
+        mockReq.url = path;
+        mockReq.method = method;
+        mockReq.headers = {};
+
+        runMiddleware();
+
+        expect(mockRes.status).toHaveBeenCalledWith(401);
+        expect(mockRes.json).toHaveBeenCalledWith({
+          success: false,
+          message: 'Access token required',
+        });
+        expect(nextFn).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should authenticate mutation when valid token is supplied on POST /api/events', () => {
+      const validToken = jwt.sign(
+        { userId: 'organizer-uuid-5678', email: 'organizer@example.com' },
+        config.jwt.accessSecret,
+        { expiresIn: '15m', algorithm: 'HS256' },
+      );
+
+      mockReq.path = '/api/events';
+      mockReq.url = '/api/events';
+      mockReq.method = 'POST';
+      mockReq.headers = { authorization: `Bearer ${validToken}` };
+
+      runMiddleware();
+
+      expect(mockReq.headers['x-user-id']).toBe('organizer-uuid-5678');
       expect(nextFn).toHaveBeenCalled();
       expect(mockRes.status).not.toHaveBeenCalled();
     });

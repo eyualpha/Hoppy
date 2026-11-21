@@ -1,7 +1,9 @@
 import cors from 'cors';
-import express from 'express';
+import express, { Request, Response } from 'express';
 import helmet from 'helmet';
+import swaggerUi from 'swagger-ui-express';
 
+import { swaggerSpec } from './config/swagger';
 import { errorMiddleware } from './middleware/error.middleware';
 import categoryRoutes from './routes/category.routes';
 import hobbyRoutes from './routes/hobby.routes';
@@ -21,6 +23,13 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+
+// Swagger OpenAPI documentation
+app.use(['/api-docs', '/api/hobbies/api-docs'], swaggerUi.serve, swaggerUi.setup(swaggerSpec));
+app.get(['/api-docs.json', '/api/hobbies/api-docs.json'], (_req: Request, res: Response) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(swaggerSpec);
+});
 
 app.get('/health', (_req, res) => {
   res.status(200).json({
