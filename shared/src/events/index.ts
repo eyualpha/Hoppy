@@ -233,4 +233,5 @@ function isUuid(value: string): boolean {
 }
 
 export * from './rabbitmq-publisher';
+export * from './rabbitmq-consumer';
 export * from './fixtures';
