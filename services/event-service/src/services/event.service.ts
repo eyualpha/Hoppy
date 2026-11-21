@@ -1,5 +1,10 @@
-import { Event, EventStatus } from '../generated/prisma';
-import { EventRepository } from '../repositories/event.repository';
+import { Event, EventStatus, Rsvp, RsvpStatus } from '../generated/prisma';
+import {
+  EventRepository,
+  NearbyEvent,
+  RsvpDeleteResult,
+  RsvpUpsertResult,
+} from '../repositories/event.repository';
 import { CreateEventInput } from '../validators/event.validator';
 
 import { AppError } from './app-error';
@@ -58,6 +63,64 @@ export class EventService {
     return this.eventRepository.list(filters);
   }
 
+  async findNearby(lat: number, lng: number, radiusKm = 25): Promise<NearbyEvent[]> {
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
+      throw new AppError('Invalid latitude value', 400, 'INVALID_LATITUDE');
+    }
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) {
+      throw new AppError('Invalid longitude value', 400, 'INVALID_LONGITUDE');
+    }
+    if (!Number.isFinite(radiusKm) || radiusKm <= 0) {
+      throw new AppError('Invalid radius value', 400, 'INVALID_RADIUS');
+    }
+
+    return this.eventRepository.findNearby(lat, lng, radiusKm);
+  }
+
+  async rsvp(
+    eventId: string,
+    userId: string,
+    status: RsvpStatus = RsvpStatus.GOING,
+  ): Promise<RsvpUpsertResult> {
+    if (!userId) {
+      throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
+    }
+    if (!eventId) {
+      throw new AppError('Event ID is required', 400, 'INVALID_EVENT_ID');
+    }
+
+    return this.eventRepository.upsertRsvp(eventId, userId, status);
+  }
+
+  async deleteRsvp(eventId: string, userId: string): Promise<RsvpDeleteResult> {
+    if (!userId) {
+      throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
+    }
+    if (!eventId) {
+      throw new AppError('Event ID is required', 400, 'INVALID_EVENT_ID');
+    }
+
+    return this.eventRepository.deleteRsvp(eventId, userId);
+  }
+
+  async getRsvps(eventId: string, status?: RsvpStatus): Promise<Rsvp[]> {
+    if (!eventId) {
+      throw new AppError('Event ID is required', 400, 'INVALID_EVENT_ID');
+    }
+    await this.getById(eventId);
+    return this.eventRepository.findRsvpsByEventId(eventId, status);
+  }
+
+  async getUserRsvp(eventId: string, userId: string): Promise<Rsvp | null> {
+    if (!userId) {
+      throw new AppError('Authentication required', 401, 'UNAUTHENTICATED');
+    }
+    if (!eventId) {
+      throw new AppError('Event ID is required', 400, 'INVALID_EVENT_ID');
+    }
+    return this.eventRepository.findUserRsvp(eventId, userId);
+  }
+
   async update(id: string, organizerId: string, input: Record<string, unknown>): Promise<Event> {
     const event = await this.getById(id);
     if (event.organizerId !== organizerId) {
@@ -77,6 +140,15 @@ export class EventService {
     ) {
       throw new AppError('endDate must be after startDate', 400, 'INVALID_EVENT_DATES');
     }
+
+    if (typeof data.maxAttendees === 'number' && data.maxAttendees < event.currentAttendees) {
+      throw new AppError(
+        'maxAttendees cannot be less than current attendees count',
+        400,
+        'INVALID_MAX_ATTENDEES',
+      );
+    }
+
     return this.eventRepository.update(id, data);
   }
 

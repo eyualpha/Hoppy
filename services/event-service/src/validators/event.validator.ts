@@ -74,4 +74,47 @@ export const cancelEventSchema = z.object({
   reason: z.string().trim().max(1000).optional(),
 });
 
+export const rsvpStatusEnum = z.enum(['GOING', 'MAYBE', 'NOT_GOING']);
+
+export const rsvpSchema = z.object({
+  status: z
+    .preprocess((val) => (typeof val === 'string' ? val.toUpperCase() : val), rsvpStatusEnum)
+    .default('GOING'),
+});
+
+export const nearbyQuerySchema = z
+  .object({
+    latitude: z.coerce.number().finite().min(-90).max(90).optional(),
+    lat: z.coerce.number().finite().min(-90).max(90).optional(),
+    longitude: z.coerce.number().finite().min(-180).max(180).optional(),
+    lng: z.coerce.number().finite().min(-180).max(180).optional(),
+    radius: z.coerce.number().finite().positive().max(20000).optional(),
+    radiusKm: z.coerce.number().finite().positive().max(20000).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const latitude = val.latitude ?? val.lat;
+    const longitude = val.longitude ?? val.lng;
+    if (latitude === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['latitude'],
+        message: 'latitude is required',
+      });
+    }
+    if (longitude === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['longitude'],
+        message: 'longitude is required',
+      });
+    }
+  })
+  .transform((val) => ({
+    latitude: (val.latitude ?? val.lat)!,
+    longitude: (val.longitude ?? val.lng)!,
+    radiusKm: val.radius ?? val.radiusKm ?? 25,
+  }));
+
 export type CreateEventInput = z.infer<typeof createEventSchema>;
+export type RsvpInput = z.infer<typeof rsvpSchema>;
+export type NearbyQueryParams = z.infer<typeof nearbyQuerySchema>;
