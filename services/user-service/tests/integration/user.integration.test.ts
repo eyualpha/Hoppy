@@ -209,7 +209,8 @@ describe('User Service Integration Tests — Full Auth Flow', () => {
 
   beforeAll(async () => {
     process.env.DATABASE_URL =
-      process.env.DATABASE_URL || 'postgresql://hoppy:hoppy@localhost:5432/hoppy_users?schema=public';
+      process.env.DATABASE_URL ||
+      'postgresql://hoppy:hoppy@localhost:5432/hoppy_users?schema=public';
     try {
       await prisma.$connect();
       isDatabaseConnected = true;
