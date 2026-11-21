@@ -22,7 +22,10 @@ jest.mock('../../src/config/database', () => {
       outboxEvent,
       $transaction: jest.fn(
         (
-          callback: (transaction: { user: typeof user; outboxEvent: typeof outboxEvent }) => unknown,
+          callback: (transaction: {
+            user: typeof user;
+            outboxEvent: typeof outboxEvent;
+          }) => unknown,
         ) => callback({ user, outboxEvent }),
       ),
       $connect: jest.fn().mockResolvedValue(undefined),
@@ -137,10 +140,7 @@ function dispatchRequest(options: {
       );
     };
 
-    app(
-      req as unknown as import('express').Request,
-      res as unknown as import('express').Response,
-    );
+    app(req as unknown as import('express').Request, res as unknown as import('express').Response);
 
     if (bodyStr) {
       process.nextTick(() => {
