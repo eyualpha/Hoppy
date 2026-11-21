@@ -50,6 +50,10 @@ export interface EventCancelledPayload {
   eventId: string;
   organizerId: string;
   reason?: string;
+  attendees?: Array<{
+    userId: string;
+    status: 'GOING' | 'MAYBE' | 'NOT_GOING';
+  }>;
 }
 
 export interface EventRsvpAddedPayload {
@@ -163,7 +167,15 @@ export function parseDomainEvent(value: unknown): DomainEvent {
       if (
         !isNonEmptyString(value.data.eventId) ||
         !isNonEmptyString(value.data.organizerId) ||
-        (value.data.reason !== undefined && typeof value.data.reason !== 'string')
+        (value.data.reason !== undefined && typeof value.data.reason !== 'string') ||
+        (value.data.attendees !== undefined &&
+          (!Array.isArray(value.data.attendees) ||
+            !value.data.attendees.every(
+              (a) =>
+                isRecord(a) &&
+                isNonEmptyString(a.userId) &&
+                ['GOING', 'MAYBE', 'NOT_GOING'].includes(a.status as string),
+            )))
       ) {
         throw new Error(`${value.eventType} has an invalid payload`);
       }

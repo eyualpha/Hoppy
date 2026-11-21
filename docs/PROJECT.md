@@ -260,8 +260,8 @@ hoppy/
 
 > _Goal: Event-driven patterns and the polyglot service_
 
-- [ ] Create **Notification Service** — consume `event.created` → send email to RSVPd users
-- [ ] Set up Dead Letter Queue for failed notifications
+- [x] Create **Notification Service** — consume `user.registered` (HTML welcome email + in-app) and `event.cancelled` (notify active RSVP holders & organizer; note: reconciled `event.created` RSVP email discrepancy to cancellation/matching alerts)
+- [x] Set up Dead Letter Queue for failed notifications (isolated retries with `hoppy_dlx`)
 - [ ] Create **Matching Service** (Python/FastAPI) — consume `user.registered`, build preference profile
 - [ ] Implement recommendation endpoint: `GET /api/recommendations/:userId`
 - [ ] Create **Review Service** — ratings, aggregate scores, publish `review.created`

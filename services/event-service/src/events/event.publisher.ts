@@ -15,11 +15,13 @@ export class EventDomainPublisher {
     eventId: string,
     organizerId: string,
     reason?: string,
+    attendees?: Array<{ userId: string; status: 'GOING' | 'MAYBE' | 'NOT_GOING' }>,
   ): Promise<DomainEvent> {
     return createDomainEvent(DomainEvents.EVENT_CANCELLED, {
       eventId,
       organizerId,
       reason,
+      ...(attendees ? { attendees } : {}),
     });
   }
 }

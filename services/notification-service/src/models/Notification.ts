@@ -31,5 +31,6 @@ const NotificationSchema = new Schema<INotification>(
 
 NotificationSchema.index({ userId: 1, createdAt: -1 });
 NotificationSchema.index({ userId: 1, 'metadata.eventId': 1 });
+NotificationSchema.index({ userId: 1, type: 1 });
 
 export const Notification = model<INotification>('Notification', NotificationSchema);

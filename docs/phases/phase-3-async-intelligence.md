@@ -126,13 +126,28 @@ export const Notification = model<INotification>('Notification', NotificationSch
 > - `x-death` is RabbitMQ's broker-level queue hop audit array.
 > - `hoppy_dlx` binds both `dead_letter_q` (platform inspection) and `notification_dlq` (service triage).
 > - Full operational procedures, poison message inspection, and replay procedures are documented in [docs/runbooks/dlq-replay-procedure.md](file:///home/eyu/Hoppy/docs/runbooks/dlq-replay-procedure.md).
+>
+> **Documented Specification Conflict Resolutions**:
+> 1. **Organizer vs. RSVP Holders on Cancellation (REQ-NOTIF-001)**:
+>    - *Conflict*: The early Phase 3 skeleton illustrated notifying `data.organizerId` only, whereas SRS `REQ-NOTIF-001` mandates creating in-app notifications for all users holding an active RSVP.
+>    - *Resolution*: When `event.cancelled` arrives, all active RSVP holders (`GOING` and `MAYBE`) receive attendee notifications (`role: attendee`) with `isRead: false` and event reason metadata. The organizer also receives an organizer confirmation notification (`role: organizer`). If the organizer is also an attendee, idempotency ensures they receive a single notification.
+>    - *Database Isolation*: Recipient discovery strictly respects the database-per-service boundary. Active RSVP holders are discovered either from the enriched domain event contract (`attendees?: Array<{ userId, status }>`) or via Event Service's REST API (`GET /api/events/:id/rsvps?status=GOING`). Notification Service never connects to PostgreSQL.
+> 2. **`event.created` Email Trigger Discrepancy (PROJECT.md)**:
+>    - *Conflict*: PROJECT.md listed `consume event.created → send email to RSVPd users`. At creation time, an event has 0 attendees, making emailing RSVP'd users chronologically impossible.
+>    - *Resolution*: RSVP alert notifications trigger on `event.cancelled` (and future schedule updates). Future `event.created` consumer behavior is reserved for interest/tag-based recommendation discovery (alerting users whose preferences match the new event's hobby) once the Matching Service is operational.
+> 3. **Push & Reminder Triggers**:
+>    - *Status*: Schema enum values `EVENT_REMINDER` and `NEW_RECOMMENDATION` are preserved. Automated 24h cron reminders and mobile push notification delivery remain deferred to a dedicated scheduler and push notification gateway.
 
 ```typescript
 import { RabbitMQConsumer } from '@hoppy/shared';
+import { EmailChannel } from '../channels/email.channel';
+import { EventApiClient } from '../clients/event-api.client';
 import { Notification } from '../models/Notification';
 
 export class NotificationConsumer {
   private consumer: RabbitMQConsumer;
+  private emailChannel = new EmailChannel();
+  private eventApiClient = new EventApiClient();
 
   constructor() {
     this.consumer = new RabbitMQConsumer(console, {
@@ -152,41 +167,71 @@ export class NotificationConsumer {
       const data = content?.data || {};
 
       if (routingKey === 'event.cancelled') {
-        // Idempotent check
-        const existing = await Notification.findOne({
-          userId: data.organizerId,
-          type: 'EVENT_CANCELLED',
-          'metadata.eventId': data.eventId,
-        });
-        if (existing) return;
+        const { eventId, organizerId, reason, attendees } = data;
 
-        await Notification.create({
-          userId: data.organizerId,
+        // Resolve active attendees via event contract or Event Service REST API
+        const activeAttendees = (attendees && attendees.length > 0)
+          ? attendees.filter((a) => a.status === 'GOING' || a.status === 'MAYBE')
+          : await this.eventApiClient.getActiveRsvps(eventId);
+
+        // Notify active RSVP holders (REQ-NOTIF-001)
+        for (const attendee of activeAttendees) {
+          const exists = await Notification.findOne({
+            userId: attendee.userId,
+            type: 'EVENT_CANCELLED',
+            'metadata.eventId': eventId,
+          });
+          if (!exists) {
+            await Notification.create({
+              userId: attendee.userId,
+              type: 'EVENT_CANCELLED',
+              title: 'Event Cancelled',
+              message: `The event you RSVP'd to was marked as cancelled. Reason: ${reason || 'None provided'}`,
+              metadata: { eventId, reason, rsvpStatus: attendee.status, role: 'attendee' },
+            });
+          }
+        }
+
+        // Notify organizer confirmation
+        const existsOrg = await Notification.findOne({
+          userId: organizerId,
           type: 'EVENT_CANCELLED',
-          title: 'Event Cancelled',
-          message: `Your event was marked as cancelled. Reason: ${data.reason || 'None provided'}`,
-          metadata: { eventId: data.eventId, reason: data.reason },
+          'metadata.eventId': eventId,
         });
+        if (!existsOrg) {
+          await Notification.create({
+            userId: organizerId,
+            type: 'EVENT_CANCELLED',
+            title: 'Event Cancelled',
+            message: `Your event was marked as cancelled. Reason: ${reason || 'None provided'}`,
+            metadata: { eventId, reason, role: 'organizer' },
+          });
+        }
       } else if (routingKey === 'user.registered') {
-        const existing = await Notification.findOne({
-          userId: data.userId,
-          type: 'WELCOME',
-        });
-        if (existing) return;
+        const { userId, email, username, interests } = data;
 
-        await Notification.create({
-          userId: data.userId,
-          type: 'WELCOME',
-          title: 'Welcome to Hoppy! 🐇',
-          message: `Explore hobbies matching your interests: ${data.interests?.join(', ')}`,
-          metadata: { userId: data.userId },
-        });
+        // Idempotent in-app notification
+        let notif = await Notification.findOne({ userId, type: 'WELCOME' });
+        if (!notif) {
+          notif = await Notification.create({
+            userId,
+            type: 'WELCOME',
+            title: 'Welcome to Hoppy! 🐇',
+            message: `Explore hobbies matching your interests: ${(interests || []).join(', ')}`,
+            metadata: { userId },
+          });
+        }
+
+        // Transactional HTML email via SMTP
+        if (email && !notif.metadata?.emailSent) {
+          await this.emailChannel.sendWelcomeEmail({ username, email, interests });
+          await Notification.updateOne(
+            { _id: notif._id },
+            { $set: { 'metadata.emailSent': true, 'metadata.email': email } },
+          );
+        }
       }
     });
-  }
-
-  async start(rabbitUrl: string) {
-    await this.consumer.connect(rabbitUrl);
   }
 }
 ```
