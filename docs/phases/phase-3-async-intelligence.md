@@ -42,10 +42,15 @@ flowchart LR
     EX -- "review.created" --> HQ
 
     DLX["hoppy_dlx\n(fanout)"]
-    DLQ["dead_letter_q\n(inspection)"]
+    DLQ_GLOBAL["dead_letter_q\n(platform ops)"]
+    DLQ_SVC["notification_dlq\n(service triage)"]
+    RETRY_Q["notification_events_q.retry\n(TTL backoff)"]
 
-    NQ -. "x-death > 3" .-> DLX
-    DLX --> DLQ
+    NQ -- "failure: retryCount < 3" --> RETRY_Q
+    RETRY_Q -. "TTL expired: direct DLX" .-> NQ
+    NQ -. "max retries >= 3" .-> DLX
+    DLX --> DLQ_GLOBAL
+    DLX --> DLQ_SVC
 
     subgraph Consumers
         NS["Notification Service"]
@@ -109,88 +114,79 @@ const NotificationSchema = new Schema<INotification>(
 export const Notification = model<INotification>('Notification', NotificationSchema);
 ```
 
-### RabbitMQ Consumer with Dead Letter Exchange (`src/consumers/event.consumer.ts`)
+### RabbitMQ Consumer with Dead Letter Exchange & Isolated Retries
+
+> [!IMPORTANT]
+> **Retry Isolation & Header Reconciliation**:
+> Re-publishing retries directly to `hoppy_topic_exchange` with original routing keys is an anti-pattern because it rebroadcasts duplicate events to unrelated subscribers (such as `matching_events_q`).
+> The production implementation uses a dedicated direct retry exchange and queue (`notification_events_q.retry`) with per-message TTL (`expiration`) and dead-lettering back to the main queue. Retries are strictly isolated to `notification_events_q`.
+>
+> **Header & DLQ Reconciliation**:
+> - `x-retry-count` is the deterministic application attempt counter (0 to 3).
+> - `x-death` is RabbitMQ's broker-level queue hop audit array.
+> - `hoppy_dlx` binds both `dead_letter_q` (platform inspection) and `notification_dlq` (service triage).
+> - Full operational procedures, poison message inspection, and replay procedures are documented in [docs/runbooks/dlq-replay-procedure.md](file:///home/eyu/Hoppy/docs/runbooks/dlq-replay-procedure.md).
+
 ```typescript
-import amqp, { Channel, Message } from 'amqplib';
+import { RabbitMQConsumer } from '@hoppy/shared';
 import { Notification } from '../models/Notification';
 
 export class NotificationConsumer {
-  private channel!: Channel;
-  private readonly exchange = 'hoppy_topic_exchange';
-  private readonly queueName = 'notification_events_q';
-  private readonly dlxExchange = 'hoppy_dlx';
-  private readonly dlqName = 'notification_dlq';
+  private consumer: RabbitMQConsumer;
 
-  async start(rabbitUrl: string) {
-    const connection = await amqp.connect(rabbitUrl);
-    this.channel = await connection.createChannel();
-
-    // Setup DLX & DLQ
-    await this.channel.assertExchange(this.dlxExchange, 'fanout', { durable: true });
-    await this.channel.assertQueue(this.dlqName, { durable: true });
-    await this.channel.bindQueue(this.dlqName, this.dlxExchange, '');
-
-    // Main queue with DLX settings
-    await this.channel.assertExchange(this.exchange, 'topic', { durable: true });
-    await this.channel.assertQueue(this.queueName, {
-      durable: true,
-      arguments: {
-        'x-dead-letter-exchange': this.dlxExchange,
-        'x-max-priority': 10
-      }
+  constructor() {
+    this.consumer = new RabbitMQConsumer(console, {
+      queueName: 'notification_events_q',
+      exchange: 'hoppy_topic_exchange',
+      bindings: ['event.*', 'user.registered'],
+      dlxExchange: 'hoppy_dlx',
+      dlqName: 'dead_letter_q',
+      secondaryDlqName: 'notification_dlq',
+      maxRetries: 3,
+      retryDelayMs: 1000,
+      prefetch: 10,
     });
 
-    // Bindings
-    await this.channel.bindQueue(this.queueName, this.exchange, 'event.*');
-    await this.channel.bindQueue(this.queueName, this.exchange, 'user.registered');
-
-    this.channel.prefetch(10);
-    this.channel.consume(this.queueName, (msg) => this.processMessage(msg));
-    console.log('[NotificationConsumer] Subscribed to events with DLQ protection.');
-  }
-
-  private async processMessage(msg: Message | null) {
-    if (!msg) return;
-
-    const retryCount = (msg.properties.headers?.['x-retry-count'] || 0) as number;
-
-    try {
+    this.consumer.registerHandler(async (content, msg) => {
       const routingKey = msg.fields.routingKey;
-      const content = JSON.parse(msg.content.toString());
+      const data = content?.data || {};
 
       if (routingKey === 'event.cancelled') {
+        // Idempotent check
+        const existing = await Notification.findOne({
+          userId: data.organizerId,
+          type: 'EVENT_CANCELLED',
+          'metadata.eventId': data.eventId,
+        });
+        if (existing) return;
+
         await Notification.create({
-          userId: content.data.organizerId,
+          userId: data.organizerId,
           type: 'EVENT_CANCELLED',
           title: 'Event Cancelled',
-          message: `Your event was marked as cancelled. Reason: ${content.data.reason || 'None provided'}`,
-          metadata: { eventId: content.data.eventId }
+          message: `Your event was marked as cancelled. Reason: ${data.reason || 'None provided'}`,
+          metadata: { eventId: data.eventId, reason: data.reason },
         });
       } else if (routingKey === 'user.registered') {
+        const existing = await Notification.findOne({
+          userId: data.userId,
+          type: 'WELCOME',
+        });
+        if (existing) return;
+
         await Notification.create({
-          userId: content.data.userId,
+          userId: data.userId,
           type: 'WELCOME',
           title: 'Welcome to Hoppy! 🐇',
-          message: `Explore hobbies matching your interests: ${content.data.interests?.join(', ')}`
+          message: `Explore hobbies matching your interests: ${data.interests?.join(', ')}`,
+          metadata: { userId: data.userId },
         });
       }
+    });
+  }
 
-      this.channel.ack(msg);
-    } catch (err) {
-      console.error('[NotificationConsumer] Processing error:', err);
-
-      if (retryCount >= 3) {
-        console.warn('[NotificationConsumer] Max retries reached. Rejecting to DLQ.');
-        this.channel.nack(msg, false, false); // Sends to DLX
-      } else {
-        // Re-publish with incremented retry header
-        const updatedHeaders = { ...msg.properties.headers, 'x-retry-count': retryCount + 1 };
-        this.channel.publish(this.exchange, msg.fields.routingKey, msg.content, {
-          headers: updatedHeaders
-        });
-        this.channel.ack(msg);
-      }
-    }
+  async start(rabbitUrl: string) {
+    await this.consumer.connect(rabbitUrl);
   }
 }
 ```
