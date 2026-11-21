@@ -1,8 +1,11 @@
 import { EventEmitter } from 'events';
 
+import {
+  DOMAIN_EVENT_EXCHANGE,
+  DOMAIN_EVENT_FIXTURES,
+  RabbitMQEventPublisher,
+} from '@hoppy/shared';
 import amqp, { ChannelModel, ConfirmChannel } from 'amqplib';
-
-import { DOMAIN_EVENT_EXCHANGE, DOMAIN_EVENT_FIXTURES, RabbitMQEventPublisher } from '@hoppy/shared';
 
 jest.mock('amqplib', () => ({
   __esModule: true,
@@ -112,11 +115,9 @@ describe('RabbitMQEventPublisher', () => {
     await jest.advanceTimersByTimeAsync(100);
 
     expect(amqp.connect).toHaveBeenCalledTimes(2);
-    expect(second.channel.assertExchange).toHaveBeenCalledWith(
-      DOMAIN_EVENT_EXCHANGE,
-      'topic',
-      { durable: true },
-    );
+    expect(second.channel.assertExchange).toHaveBeenCalledWith(DOMAIN_EVENT_EXCHANGE, 'topic', {
+      durable: true,
+    });
 
     await publisher.close();
     jest.useRealTimers();

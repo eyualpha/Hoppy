@@ -1,10 +1,10 @@
+import { seedHobbies } from '../../src/seed/seed';
 import {
   categoryCreateSchema,
   hobbyCreateSchema,
   hobbyListQuerySchema,
   slugify,
 } from '../../src/validators/catalog.validator';
-import { seedHobbies } from '../../src/seed/seed';
 
 describe('catalog validators', () => {
   it('accepts a category with a nullable parent and rejects invalid object IDs', () => {

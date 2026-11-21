@@ -2,9 +2,14 @@ import { Router } from 'express';
 
 import { UserController } from '../controllers/user.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
+import { internalAuthMiddleware } from '../middleware/internal-auth.middleware';
 
 const router = Router();
 const userController = new UserController();
+
+router.get('/internal/users/:id/validate', internalAuthMiddleware, (req, res, next) =>
+  userController.validateInternal(req, res, next),
+);
 
 /**
  * @openapi

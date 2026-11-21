@@ -2,11 +2,8 @@ import { Types } from 'mongoose';
 
 import { Category } from '../models/Category';
 import { Hobby } from '../models/Hobby';
-import {
-  CategoryCreateInput,
-  CategoryUpdateInput,
-  slugify,
-} from '../validators/catalog.validator';
+import { CategoryCreateInput, CategoryUpdateInput, slugify } from '../validators/catalog.validator';
+
 import { AppError } from './app-error';
 
 export class CategoryService {
@@ -56,9 +53,7 @@ export class CategoryService {
       ...categoryFields,
       ...(parentCategory !== undefined
         ? {
-            parentCategory: parentCategory
-              ? new Types.ObjectId(parentCategory)
-              : null,
+            parentCategory: parentCategory ? new Types.ObjectId(parentCategory) : null,
           }
         : {}),
       ...(input.name && !input.slug ? { slug: slugify(input.name) } : {}),
@@ -107,7 +102,8 @@ export class CategoryService {
         throw new AppError('Category parent would create a cycle', 400, 'CATEGORY_CYCLE');
       }
       visited.add(currentKey);
-      const parent = await Category.findById(currentId).select('parentCategory');
+      const parent: { parentCategory: Types.ObjectId | null } | null =
+        await Category.findById(currentId).select('parentCategory');
       if (!parent) {
         throw new AppError('Parent category not found', 400, 'INVALID_PARENT_CATEGORY');
       }

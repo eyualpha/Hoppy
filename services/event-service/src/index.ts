@@ -1,35 +1,35 @@
 import http from 'http';
 
-import cors from 'cors';
-import dotenv from 'dotenv';
-import express, { Request, Response } from 'express';
-import helmet from 'helmet';
+import { RabbitMQEventPublisher } from '@hoppy/shared';
 
-dotenv.config();
+import app from './app';
+import { config } from './config';
+import { connectDatabase, prisma } from './config/database';
+import { logger } from './config/logger';
+import { EventOutboxDispatcher } from './events/outbox-dispatcher';
+import { EventRepository } from './repositories/event.repository';
 
-const app = express();
 const port = parseInt(process.env.PORT || '4003', 10);
-
-app.use(helmet());
-app.use(cors());
-app.use(express.json());
-
-app.get('/health', (_req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'healthy',
-    service: 'event-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
-});
-
 const server = http.createServer(app);
 
 if (process.env.NODE_ENV !== 'test') {
-  server.listen(port, () => {
-    // eslint-disable-next-line no-console
-    console.log(`[Event-Service] Running on port ${port}`);
+  void (async () => {
+    await connectDatabase();
+    const publisher = new RabbitMQEventPublisher(logger);
+    publisher.connect(config.rabbitmqUrl).catch((error: Error) => {
+      logger.warn('Initial RabbitMQ connection failed; outbox will retry', {
+        error: error.message,
+      });
+    });
+    const dispatcher = new EventOutboxDispatcher(new EventRepository(prisma), publisher);
+    dispatcher.start();
+
+    server.listen(port, () => logger.info(`Event Service running on port ${port}`));
+  })().catch((error) => {
+    logger.error('Failed to start Event Service', { error });
+    process.exit(1);
   });
 }
 
+export { app };
 export default app;

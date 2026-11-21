@@ -44,9 +44,9 @@ describe('CategoryService', () => {
         select: jest.fn().mockResolvedValue({ parentCategory: categoryId }),
       });
 
-    await expect(
-      service.update(categoryId, { parentCategory: parentId }),
-    ).rejects.toMatchObject({ code: 'CATEGORY_CYCLE' });
+    await expect(service.update(categoryId, { parentCategory: parentId })).rejects.toMatchObject({
+      code: 'CATEGORY_CYCLE',
+    });
     expect(Category.findByIdAndUpdate).not.toHaveBeenCalled();
   });
 });

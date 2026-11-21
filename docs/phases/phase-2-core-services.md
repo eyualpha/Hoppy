@@ -469,6 +469,28 @@ export async function runSeed(mongoUri: string) {
 
 ## 3. Event Service (PostgreSQL + Prisma)
 
+The Event Service owns event and RSVP tables in PostgreSQL and never reads from the
+User Service database. Event creation uses the authenticated JWT identity (gateway
+`x-user-id` in a proxied request) as `organizerId` and validates that identity with
+`GET /internal/users/:id/validate`.
+
+Protected internal calls require `x-internal-service-key`. Missing keys return `401`,
+incorrect keys return `403`, and an unconfigured key returns `503`. A `404` response
+is an absent user; timeout or connection failures return a separate unavailable
+result to callers. The Phase 4 resilience wrapper is responsible for retries and a
+circuit breaker.
+
+Event lifecycle endpoints:
+
+- `POST /api/events` creates a `PUBLISHED` event and writes `event.created` to the local outbox.
+- `GET /api/events` lists events; `GET /api/events/:id` reads one event.
+- `PATCH /api/events/:id` updates an event; only the organizer may update it.
+- `POST /api/events/:id/cancel` or `DELETE /api/events/:id` cancels an event; only the organizer may cancel it.
+
+Create payload fields are `title`, `description`, `hobbyId`, `city`, `address`,
+`latitude`, `longitude`, `startDate`, optional `endDate`, and `maxAttendees`.
+Location may also be supplied as a nested `{ city, address, lat, lng }` object.
+
 ### `services/event-service/prisma/schema.prisma`
 ```prisma
 datasource db {

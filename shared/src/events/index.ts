@@ -52,6 +52,11 @@ export interface EventCancelledPayload {
   reason?: string;
 }
 
+export interface EventUpdatedPayload {
+  id: string;
+  [key: string]: unknown;
+}
+
 export interface ReviewCreatedPayload {
   targetId: string;
   targetType: 'EVENT' | 'HOBBY';
@@ -63,6 +68,7 @@ export interface DomainEventPayloads {
   [DomainEvents.USER_REGISTERED]: UserRegisteredPayload;
   [DomainEvents.USER_UPDATED]: UserUpdatedPayload;
   [DomainEvents.EVENT_CREATED]: EventCreatedPayload;
+  [DomainEvents.EVENT_UPDATED]: EventUpdatedPayload;
   [DomainEvents.EVENT_CANCELLED]: EventCancelledPayload;
   [DomainEvents.REVIEW_CREATED]: ReviewCreatedPayload;
 }
@@ -77,6 +83,7 @@ export type DomainEvent = {
 export type UserRegisteredEvent = Extract<DomainEvent, { eventType: DomainEvents.USER_REGISTERED }>;
 export type UserUpdatedEvent = Extract<DomainEvent, { eventType: DomainEvents.USER_UPDATED }>;
 export type EventCreatedEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_CREATED }>;
+export type EventUpdatedEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_UPDATED }>;
 export type EventCancelledEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_CANCELLED }>;
 export type ReviewCreatedEvent = Extract<DomainEvent, { eventType: DomainEvents.REVIEW_CREATED }>;
 
@@ -150,6 +157,11 @@ export function parseDomainEvent(value: unknown): DomainEvent {
         throw new Error(`${value.eventType} has an invalid payload`);
       }
       break;
+    case DomainEvents.EVENT_UPDATED:
+      if (!isNonEmptyString(value.data.id)) {
+        throw new Error(`${value.eventType} has an invalid payload`);
+      }
+      break;
     case DomainEvents.REVIEW_CREATED:
       if (
         !isNonEmptyString(value.data.targetId) ||
@@ -169,7 +181,7 @@ export function parseDomainEvent(value: unknown): DomainEvent {
       throw new Error(`Unsupported domain event type: ${String(value.eventType)}`);
   }
 
-  return value as DomainEvent;
+  return value as unknown as DomainEvent;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -197,9 +209,7 @@ function isIsoTimestamp(value: unknown): value is string {
 }
 
 function isUuid(value: string): boolean {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-    value,
-  );
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export * from './rabbitmq-publisher';

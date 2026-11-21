@@ -72,4 +72,5 @@ Thumbs.db
 # Prisma generated / temporary
 services/user-service/prisma/migrations/**/migration_lock.toml
 services/event-service/prisma/migrations/**/migration_lock.toml
+services/event-service/src/generated/
 

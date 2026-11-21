@@ -4,6 +4,7 @@ coverage
 package-lock.json
 *.log
 docker-data
+services/event-service/src/generated
 .idea
 .vscode
 

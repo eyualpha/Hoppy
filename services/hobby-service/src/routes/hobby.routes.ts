@@ -7,9 +7,19 @@ import { internalAuthMiddleware } from '../middleware/internal-auth.middleware';
 const router = Router();
 const controller = new HobbyController();
 
-router.get('/', asyncHandler((req, res) => controller.list(req, res)));
-router.get('/:id', asyncHandler((req, res) => controller.getById(req, res)));
-router.post('/', internalAuthMiddleware, asyncHandler((req, res) => controller.create(req, res)));
+router.get(
+  '/',
+  asyncHandler((req, res) => controller.list(req, res)),
+);
+router.get(
+  '/:id',
+  asyncHandler((req, res) => controller.getById(req, res)),
+);
+router.post(
+  '/',
+  internalAuthMiddleware,
+  asyncHandler((req, res) => controller.create(req, res)),
+);
 router.patch(
   '/:id',
   internalAuthMiddleware,

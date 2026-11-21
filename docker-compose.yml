@@ -111,6 +111,7 @@ services:
       JWT_ACCESS_EXPIRY: ${JWT_ACCESS_EXPIRY:-15m}
       JWT_REFRESH_EXPIRY: ${JWT_REFRESH_EXPIRY:-7d}
       RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-internal_super_secret}
     ports:
       - "${USER_SERVICE_PORT:-4001}:4001"
     networks:
@@ -156,6 +157,41 @@ services:
       start_period: 20s
 
   # ──────────────────────────────────────────────────────────────────────────
+  # Event Service — Scheduling and RSVP management (Port 4003)
+  # ──────────────────────────────────────────────────────────────────────────
+  event-service:
+    build:
+      context: .
+      dockerfile: services/event-service/Dockerfile
+    container_name: hoppy-event-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4003
+      DATABASE_URL: postgresql://${POSTGRES_USER:-hoppy_user}:${POSTGRES_PASSWORD:-hoppy_secret_password}@postgres:5432/${POSTGRES_DB:-hoppy_users}?schema=public
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-your-super-secret-access-key-change-in-production}
+      USER_SERVICE_INTERNAL_URL: http://user-service:4001
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-internal_super_secret}
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+    ports:
+      - "${EVENT_SERVICE_PORT:-4003}:4003"
+    networks:
+      - hoppy-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4003/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ──────────────────────────────────────────────────────────────────────────
   # API Gateway — Edge routing, rate limiting & token verification (Port 3000)
   # ──────────────────────────────────────────────────────────────────────────
   api-gateway:
@@ -170,6 +206,7 @@ services:
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-your-super-secret-access-key-change-in-production}
       USER_SERVICE_URL: http://user-service:4001
       HOBBY_SERVICE_URL: http://hobby-service:4002
+      EVENT_SERVICE_URL: http://event-service:4003
       REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379/0
     ports:
       - "${API_GATEWAY_PORT:-3000}:3000"

@@ -7,18 +7,32 @@ import app from '../../src/app';
 import { prisma } from '../../src/config/database';
 import { generateAccessToken } from '../../src/utils/jwt.utils';
 
-jest.mock('../../src/config/database', () => ({
-  prisma: {
-    user: {
-      findUnique: jest.fn(),
-      create: jest.fn(),
-      update: jest.fn(),
-      delete: jest.fn(),
+jest.mock('../../src/config/database', () => {
+  const user = {
+    findUnique: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  };
+  const outboxEvent = { create: jest.fn() };
+
+  return {
+    prisma: {
+      user,
+      outboxEvent,
+      $transaction: jest.fn(
+        (
+          callback: (transaction: {
+            user: typeof user;
+            outboxEvent: typeof outboxEvent;
+          }) => unknown,
+        ) => callback({ user, outboxEvent }),
+      ),
+      $connect: jest.fn().mockResolvedValue(undefined),
+      $disconnect: jest.fn().mockResolvedValue(undefined),
     },
-    $connect: jest.fn().mockResolvedValue(undefined),
-    $disconnect: jest.fn().mockResolvedValue(undefined),
-  },
-}));
+  };
+});
 
 jest.mock('../../src/events/user.events', () => ({
   publishUserEvent: jest.fn().mockResolvedValue(undefined),
@@ -353,7 +367,7 @@ describe('Authentication Routes Integration', () => {
 
   describe('PATCH /api/users/profile', () => {
     it('should return 200 with updated safe profile and support nullable bio and avatarUrl', async () => {
-      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(mockUserRecord); // findById in service
+      (prisma.user.findUnique as jest.Mock).mockResolvedValueOnce(mockUserRecord); // findById
       (prisma.user.update as jest.Mock).mockResolvedValueOnce({
         ...mockUserRecord,
         bio: null,
