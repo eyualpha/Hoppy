@@ -52,6 +52,12 @@ export interface EventCancelledPayload {
   reason?: string;
 }
 
+export interface EventRsvpAddedPayload {
+  eventId: string;
+  userId: string;
+  status: 'GOING' | 'MAYBE' | 'NOT_GOING';
+}
+
 export interface EventUpdatedPayload {
   id: string;
   [key: string]: unknown;
@@ -70,6 +76,7 @@ export interface DomainEventPayloads {
   [DomainEvents.EVENT_CREATED]: EventCreatedPayload;
   [DomainEvents.EVENT_UPDATED]: EventUpdatedPayload;
   [DomainEvents.EVENT_CANCELLED]: EventCancelledPayload;
+  [DomainEvents.EVENT_RSVP_ADDED]: EventRsvpAddedPayload;
   [DomainEvents.REVIEW_CREATED]: ReviewCreatedPayload;
 }
 
@@ -85,6 +92,10 @@ export type UserUpdatedEvent = Extract<DomainEvent, { eventType: DomainEvents.US
 export type EventCreatedEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_CREATED }>;
 export type EventUpdatedEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_UPDATED }>;
 export type EventCancelledEvent = Extract<DomainEvent, { eventType: DomainEvents.EVENT_CANCELLED }>;
+export type EventRsvpAddedEvent = Extract<
+  DomainEvent,
+  { eventType: DomainEvents.EVENT_RSVP_ADDED }
+>;
 export type ReviewCreatedEvent = Extract<DomainEvent, { eventType: DomainEvents.REVIEW_CREATED }>;
 
 export function createDomainEvent<TEventType extends DomainEventType>(
@@ -159,6 +170,15 @@ export function parseDomainEvent(value: unknown): DomainEvent {
       break;
     case DomainEvents.EVENT_UPDATED:
       if (!isNonEmptyString(value.data.id)) {
+        throw new Error(`${value.eventType} has an invalid payload`);
+      }
+      break;
+    case DomainEvents.EVENT_RSVP_ADDED:
+      if (
+        !isNonEmptyString(value.data.eventId) ||
+        !isNonEmptyString(value.data.userId) ||
+        !['GOING', 'MAYBE', 'NOT_GOING'].includes(value.data.status as string)
+      ) {
         throw new Error(`${value.eventType} has an invalid payload`);
       }
       break;
