@@ -1,7 +1,18 @@
-import os
-from typing import Any, Dict
+import json
+from typing import Any, Dict, List
 
-from fastapi import FastAPI
+from fastapi import FastAPI, status
+from fastapi.responses import JSONResponse
+
+from app.config import settings
+from app.models.schemas import (
+    HealthResponse,
+    RecommendationResponse,
+    UserInterestsUpdate,
+)
+from app.services.engine import MatchingEngine
+from app.services.hobby_client import HobbyClient
+from app.services.redis_store import RedisStore
 
 app = FastAPI(
     title="Hoppy Matching Service",
@@ -9,11 +20,190 @@ app = FastAPI(
     description="Vector similarity and recommendation microservice for Hoppy",
 )
 
+engine = MatchingEngine()
+redis_store = RedisStore(redis_url=settings.redis_url)
+hobby_client = HobbyClient(base_url=settings.hobby_service_url)
 
-@app.get("/health")
+
+@app.get("/health", response_model=HealthResponse)
 def health() -> Dict[str, Any]:
+    """Liveness probe responding with service status."""
     return {
         "status": "healthy",
         "service": "matching-service",
-        "environment": os.getenv("ENVIRONMENT", "development"),
+        "environment": settings.environment,
     }
+
+
+@app.get("/health/ready", response_model=HealthResponse)
+async def health_ready() -> JSONResponse:
+    """Readiness probe checking backing Redis connectivity per SRS NFR-OBS-002."""
+    is_redis_healthy = await redis_store.ping()
+    if is_redis_healthy:
+        return JSONResponse(
+            status_code=status.HTTP_200_OK,
+            content={
+                "status": "ready",
+                "service": "matching-service",
+                "environment": settings.environment,
+                "redis": "connected",
+            },
+        )
+    return JSONResponse(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        content={
+            "status": "not_ready",
+            "service": "matching-service",
+            "environment": settings.environment,
+            "redis": "disconnected",
+        },
+    )
+
+
+@app.get("/api/recommendations/openapi.json", include_in_schema=False)
+def get_openapi_spec() -> Dict[str, Any]:
+    """Expose OpenAPI spec under Gateway proxy path /api/recommendations."""
+    return app.openapi()
+
+
+@app.get(
+    "/api/recommendations/{userId}",
+    response_model=RecommendationResponse,
+    summary="Get personalized hobby recommendations for user",
+)
+@app.get(
+    "/api/recommendations/{userId}/hobbies",
+    response_model=RecommendationResponse,
+    summary="Get personalized hobby recommendations for user (alias)",
+)
+@app.get(
+    "/recommendations/{userId}",
+    response_model=RecommendationResponse,
+    include_in_schema=False,
+)
+async def get_recommendations(userId: str) -> RecommendationResponse:
+    """Compute and return top-10 recommended hobbies for a user.
+
+    Uses Redis cache under `rec:hobbies:{userId}` with a 3600-second TTL.
+    On cache miss, vectorizes user interests against hobby catalog using TF-IDF.
+    Returns empty uncached response if interests or catalog are missing.
+    Handles unusable vocabulary gracefully without throwing exceptions.
+    """
+    cache_key = f"rec:hobbies:{userId}"
+
+    # 1. Check Redis cache
+    cached_data = await redis_store.get(cache_key)
+    if cached_data:
+        try:
+            cached_recs = json.loads(cached_data)
+            return RecommendationResponse(
+                userId=userId,
+                recommendations=cached_recs,
+                cached=True,
+            )
+        except Exception:
+            pass
+
+    # 2. Fetch user interests from Redis Set `user:interests:{userId}`
+    interests_set = await redis_store.smembers(f"user:interests:{userId}")
+    if not interests_set:
+        # Missing interests -> return empty uncached result
+        return RecommendationResponse(
+            userId=userId,
+            recommendations=[],
+            cached=False,
+        )
+
+    # 3. Retrieve catalog from Redis cache or Hobby Service
+    catalog: List[Dict[str, Any]] = []
+    cached_catalog = await redis_store.get("catalog:hobbies")
+    if cached_catalog:
+        try:
+            catalog = json.loads(cached_catalog)
+        except Exception:
+            catalog = []
+
+    if not catalog:
+        catalog = await hobby_client.get_hobbies(limit=100)
+        if catalog:
+            try:
+                await redis_store.setex("catalog:hobbies", 300, json.dumps(catalog))
+            except Exception:
+                pass
+
+    if not catalog:
+        # Missing catalog -> return empty uncached result
+        return RecommendationResponse(
+            userId=userId,
+            recommendations=[],
+            cached=False,
+        )
+
+    # 4. Compute TF-IDF Cosine Similarity Ranking
+    ranked = engine.calculate_hobby_matches(list(interests_set), catalog)
+    if not ranked:
+        # Unusable vocabulary or empty rankings -> return empty uncached result
+        return RecommendationResponse(
+            userId=userId,
+            recommendations=[],
+            cached=False,
+        )
+
+    # Cap at top 10 recommendations
+    top_ten = ranked[:10]
+
+    # 5. Cache results in Redis for 3600 seconds per REQ-MATCH-003
+    try:
+        await redis_store.setex(
+            cache_key,
+            settings.cache_ttl_seconds,
+            json.dumps(top_ten),
+        )
+    except Exception:
+        pass
+
+    return RecommendationResponse(
+        userId=userId,
+        recommendations=top_ten,
+        cached=False,
+    )
+
+
+@app.get(
+    "/api/recommendations/{userId}/interests",
+    summary="Get user interests currently stored in Redis",
+)
+async def get_user_interests(userId: str) -> Dict[str, Any]:
+    """Retrieve string interest tags stored in Redis set `user:interests:{userId}`."""
+    interests = await redis_store.smembers(f"user:interests:{userId}")
+    return {"userId": userId, "interests": sorted(list(interests))}
+
+
+@app.put(
+    "/api/recommendations/{userId}/interests",
+    summary="Set user interests in Redis and invalidate recommendation cache",
+)
+async def update_user_interests(
+    userId: str, body: UserInterestsUpdate
+) -> Dict[str, Any]:
+    """Update interest tags in Redis set user:interests and evict cache."""
+    key = f"user:interests:{userId}"
+    await redis_store.delete(key)
+    if body.interests:
+        await redis_store.sadd(key, *body.interests)
+    await redis_store.delete(f"rec:hobbies:{userId}")
+    return {"userId": userId, "interests": body.interests, "cacheEvicted": True}
+
+
+@app.delete(
+    "/api/recommendations/{userId}/cache",
+    summary="Invalidate recommendation cache for user",
+)
+@app.post(
+    "/api/recommendations/{userId}/refresh",
+    summary="Refresh / invalidate recommendation cache for user",
+)
+async def invalidate_recommendation_cache(userId: str) -> Dict[str, Any]:
+    """Evict cached recommendations from `rec:hobbies:{userId}`."""
+    deleted = await redis_store.delete(f"rec:hobbies:{userId}")
+    return {"userId": userId, "cacheEvicted": bool(deleted)}

@@ -208,6 +208,7 @@ services:
       USER_SERVICE_URL: http://user-service:4001
       HOBBY_SERVICE_URL: http://hobby-service:4002
       EVENT_SERVICE_URL: http://event-service:4003
+      MATCHING_SERVICE_URL: http://matching-service:4005
       REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379/0
     ports:
       - "${API_GATEWAY_PORT:-3000}:3000"
@@ -224,6 +225,40 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Matching Service — Vector similarity & recommendations (Port 4005)
+  # ──────────────────────────────────────────────────────────────────────────
+  matching-service:
+    build:
+      context: ..
+      dockerfile: services/matching-service/Dockerfile
+    container_name: hoppy-matching-service
+    restart: unless-stopped
+    environment:
+      PORT: 4005
+      ENVIRONMENT: ${NODE_ENV:-development}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+      HOBBY_SERVICE_URL: http://hobby-service:4002
+      USER_SERVICE_URL: http://user-service:4001
+    ports:
+      - "${MATCHING_SERVICE_PORT:-4005}:4005"
+    networks:
+      - hoppy-network
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      hobby-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:4005/health || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
