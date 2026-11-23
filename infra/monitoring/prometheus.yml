@@ -1,0 +1,60 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: 'api-gateway'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['api-gateway:3000']
+        labels:
+          service: 'api-gateway'
+
+  - job_name: 'user-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['user-service:4001']
+        labels:
+          service: 'user-service'
+
+  - job_name: 'hobby-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['hobby-service:4002']
+        labels:
+          service: 'hobby-service'
+
+  - job_name: 'event-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['event-service:4003']
+        labels:
+          service: 'event-service'
+
+  - job_name: 'notification-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['notification-service:4004']
+        labels:
+          service: 'notification-service'
+
+  - job_name: 'matching-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['matching-service:4005']
+        labels:
+          service: 'matching-service'
+
+  - job_name: 'review-service'
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['review-service:4006']
+        labels:
+          service: 'review-service'

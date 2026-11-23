@@ -1,4 +1,4 @@
-import { createHealthRouter } from '@hoppy/shared';
+import { createHealthRouter, createMetricsMiddleware, createMetricsRouter } from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -49,7 +49,9 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 
 // ── Observability & Logging ──
+app.use(createMetricsMiddleware('api-gateway'));
 app.use(gatewayLoggingMiddleware);
+app.use(createMetricsRouter());
 
 // ── Rate Limiting (Redis-backed 60-second window counters per SRS §6.3) ──
 app.use(globalRateLimiter);

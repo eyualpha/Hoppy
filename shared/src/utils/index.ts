@@ -1,6 +1,7 @@
 export * from './circuit-breaker';
 export * from './health';
 export * from './http-retry';
+export * from './metrics';
 
 export interface ApiResponse<T = unknown> {
   success: boolean;

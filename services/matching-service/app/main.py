@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, status
+from fastapi import FastAPI, Response, status
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -20,6 +20,11 @@ from app.models.schemas import (
 )
 from app.services.engine import MatchingEngine
 from app.services.hobby_client import HobbyClient
+from app.services.metrics import (
+    CONTENT_TYPE_LATEST,
+    PrometheusMetricsMiddleware,
+    generate_latest,
+)
 from app.services.redis_store import RedisStore
 
 logger = logging.getLogger(__name__)
@@ -60,6 +65,14 @@ app = FastAPI(
     description="Vector similarity and recommendation microservice for Hoppy",
     lifespan=lifespan,
 )
+
+app.add_middleware(PrometheusMetricsMiddleware, service_name="matching-service")
+
+
+@app.get("/metrics")
+def metrics() -> Response:
+    """Expose Prometheus metrics in exposition format."""
+    return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 @app.get("/health", response_model=HealthResponse)

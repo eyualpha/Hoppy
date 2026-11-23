@@ -1,4 +1,9 @@
-import { checkPrisma, createHealthRouter } from '@hoppy/shared';
+import {
+  checkPrisma,
+  createHealthRouter,
+  createMetricsMiddleware,
+  createMetricsRouter,
+} from '@hoppy/shared';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
@@ -26,6 +31,10 @@ app.use(
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
+
+// Observability & Metrics
+app.use(createMetricsMiddleware('user-service'));
+app.use(createMetricsRouter());
 
 // Logging
 app.use(requestLoggingMiddleware);

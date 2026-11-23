@@ -1,4 +1,9 @@
-import { checkPrisma, createHealthRouter } from '@hoppy/shared';
+import {
+  checkPrisma,
+  createHealthRouter,
+  createMetricsMiddleware,
+  createMetricsRouter,
+} from '@hoppy/shared';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
@@ -16,6 +21,10 @@ const app = express();
 app.use(helmet());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+
+// Observability & Metrics
+app.use(createMetricsMiddleware('event-service'));
+app.use(createMetricsRouter());
 
 // Swagger OpenAPI documentation
 app.use(['/api-docs', '/api/events/api-docs'], swaggerUi.serve, swaggerUi.setup(swaggerSpec));
