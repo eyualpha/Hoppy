@@ -14,6 +14,8 @@ const ALWAYS_PUBLIC_PATHS = [
   '/api/hobbies/api-docs.json',
   '/api/events/api-docs',
   '/api/events/api-docs.json',
+  '/api/notifications/api-docs',
+  '/api/notifications/api-docs.json',
   '/health',
   '/api-docs',
   '/api-docs.json',
