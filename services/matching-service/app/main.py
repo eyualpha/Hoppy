@@ -1,10 +1,15 @@
 import json
-from typing import Any, Dict, List
+import logging
+import os
+import threading
+from contextlib import asynccontextmanager
+from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
 
 from app.config import settings
+from app.consumers.event_worker import EventWorker
 from app.models.schemas import (
     HealthResponse,
     RecommendationResponse,
@@ -14,15 +19,42 @@ from app.services.engine import MatchingEngine
 from app.services.hobby_client import HobbyClient
 from app.services.redis_store import RedisStore
 
-app = FastAPI(
-    title="Hoppy Matching Service",
-    version="1.0.0",
-    description="Vector similarity and recommendation microservice for Hoppy",
-)
+logger = logging.getLogger(__name__)
 
 engine = MatchingEngine()
 redis_store = RedisStore(redis_url=settings.redis_url)
 hobby_client = HobbyClient(base_url=settings.hobby_service_url)
+
+event_worker: Optional[EventWorker] = None
+_worker_thread: Optional[threading.Thread] = None
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Manage application startup and shutdown lifecycle."""
+    global event_worker, _worker_thread
+    enable_worker = os.getenv("ENABLE_EVENT_WORKER", "false").lower() == "true"
+    if enable_worker:
+        try:
+            event_worker = EventWorker(redis_store=redis_store)
+            _worker_thread = threading.Thread(
+                target=event_worker.start_consuming, daemon=True
+            )
+            _worker_thread.start()
+            logger.info("Started EventWorker background thread.")
+        except Exception as e:
+            logger.warning("Could not start EventWorker thread: %s", e)
+    yield
+    if event_worker:
+        event_worker.stop()
+
+
+app = FastAPI(
+    title="Hoppy Matching Service",
+    version="1.0.0",
+    description="Vector similarity and recommendation microservice for Hoppy",
+    lifespan=lifespan,
+)
 
 
 @app.get("/health", response_model=HealthResponse)
@@ -64,6 +96,30 @@ async def health_ready() -> JSONResponse:
 def get_openapi_spec() -> Dict[str, Any]:
     """Expose OpenAPI spec under Gateway proxy path /api/recommendations."""
     return app.openapi()
+
+
+@app.post(
+    "/api/recommendations/catalog/refresh",
+    summary="Force refresh of hobby catalog from Hobby Service into Redis",
+)
+async def refresh_catalog() -> Dict[str, Any]:
+    """Force re-fetch active hobby catalog from Hobby Service and update Redis cache."""
+    catalog = await hobby_client.get_hobbies(limit=100)
+    if catalog:
+        await redis_store.setex("catalog:hobbies", 300, json.dumps(catalog))
+    return {"success": True, "count": len(catalog)}
+
+
+@app.post(
+    "/internal/events/consume",
+    summary="Direct internal event consumer endpoint for projection and tests",
+)
+async def consume_internal_event(body: Dict[str, Any]) -> Dict[str, Any]:
+    """Process a domain event directly through the matching event worker logic."""
+    routing_key = body.get("eventType") or body.get("routingKey") or ""
+    worker = event_worker or EventWorker(redis_store=redis_store)
+    success = await worker.process_event(routing_key, body)
+    return {"success": success, "routingKey": routing_key}
 
 
 @app.get(

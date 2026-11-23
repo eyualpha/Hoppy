@@ -375,6 +375,38 @@ EXPOSE 4005
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "4005"]
 ```
 
+### 2.4 Matching Worker, Refresh Policy & Ranking Signal Policy
+
+#### User Interests Projection & Cache Invalidation
+- **`user.registered`**:
+  - The worker consumes `user.registered` from `matching_events_q`.
+  - Populates string interest tags into Redis set `user:interests:{userId}`.
+  - Evicts any existing cached recommendations for that user (`rec:hobbies:{userId}`).
+- **`user.updated`**:
+  - Replaces the user's interest set in Redis (`user:interests:{userId}`).
+  - Evicts `rec:hobbies:{userId}` to ensure stale recommendations are invalidated immediately.
+- **Idempotency**:
+  - Events are deduplicated by `eventId` in Redis under `processed_events:matching:{eventId}` with a 24-hour TTL.
+
+#### Catalog Loading & Refresh Policy
+- **Owning Service Contract**:
+  - Matching Service does NOT access MongoDB or any other service's database directly.
+  - Hobbies are fetched dynamically via HTTP from Hobby Service (`GET /api/hobbies?limit=100`).
+  - Cached in Redis under `catalog:hobbies` with a 300s TTL.
+  - Dynamic fallback ensures recommendations work out-of-the-box without manual Redis seeding.
+  - Manual on-demand cache refresh is available via `POST /api/recommendations/catalog/refresh`.
+
+#### Role of `event.created` and `review.created` in Matching (Architecture Clarification)
+- **Zero Ranking Signal Invention**:
+  - Matching recommendation scores are computed purely via TF-IDF vector similarity between user interest tags and hobby catalog descriptions (name, description, tags) per `REQ-MATCH-001` and `REQ-MATCH-002`.
+  - `event.created` represents scheduled event instances; it does NOT alter the TF-IDF feature space or weight hobby vectors. The matching worker binds to `event.created` and safely acknowledges it as a no-op.
+  - `review.created` is consumed exclusively by Event Service (`averageRating`) and Hobby Service (`popularity`). The Matching Service does NOT distort its cosine similarity matrix with review metrics.
+
+#### Dead-Letter Routing & Bounded Retries
+- Queue: `matching_events_q` on exchange `hoppy_topic_exchange`.
+- Transient errors retry up to 3 times via `matching_events_retry` queue with exponential backoff.
+- Exhausted retries (attempt 4) and unparseable poison messages are routed directly to `hoppy_dlx`, fanning out to `dead_letter_q` and `matching_dlq`.
+
 ---
 
 ## 3. Review Service & Eventual Consistency Pattern
