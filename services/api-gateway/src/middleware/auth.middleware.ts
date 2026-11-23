@@ -16,6 +16,8 @@ const ALWAYS_PUBLIC_PATHS = [
   '/api/events/api-docs.json',
   '/api/notifications/api-docs',
   '/api/notifications/api-docs.json',
+  '/api/reviews/api-docs',
+  '/api/reviews/api-docs.json',
   '/health',
   '/api-docs',
   '/api-docs.json',
@@ -41,6 +43,11 @@ function isGuestBrowse(path: string, method: string): boolean {
     if (path.endsWith('/rsvps/me') || path.endsWith('/rsvp')) {
       return false;
     }
+    return true;
+  }
+
+  // Reviews browsing and statistical aggregation is public
+  if (path.startsWith('/api/reviews')) {
     return true;
   }
 

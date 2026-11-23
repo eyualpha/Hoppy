@@ -390,8 +390,10 @@ export interface IReview extends Document {
   targetId: string;
   targetType: TargetType;
   rating: number; // 1 to 5
-  title: string;
+  title?: string;
   comment: string;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 const ReviewSchema = new Schema<IReview>(
@@ -400,24 +402,51 @@ const ReviewSchema = new Schema<IReview>(
     targetId: { type: String, required: true },
     targetType: { type: String, enum: ['EVENT', 'HOBBY'], required: true },
     rating: { type: Number, required: true, min: 1, max: 5 },
-    title: { type: String, required: true, trim: true },
-    comment: { type: String, required: true }
+    title: { type: String, trim: true },
+    comment: { type: String, required: true, trim: true }
   },
   { timestamps: true }
 );
 
+// Compound unique index resolving multi-tenant entity target namespaces:
+// Enforces one review per user per target entity across both EVENT (UUID) and HOBBY (ObjectId/slug)
+ReviewSchema.index({ userId: 1, targetId: 1, targetType: 1 }, { unique: true });
 ReviewSchema.index({ targetId: 1, targetType: 1 });
-ReviewSchema.index({ targetId: 1, userId: 1 }, { unique: true }); // 1 review per user/target
 
 export const Review = model<IReview>('Review', ReviewSchema);
 ```
 
+### Specification Inconsistency Resolutions & Architecture Policies
+
+> [!IMPORTANT]
+> **1. Canonical Domain Event Field Naming (`rating` vs `newRating`)**:
+> - *Resolution*: In `shared/src/events/index.ts`, `ReviewCreatedPayload` canonically defines `rating: number` (integer 1–5) and `aggregateAvg: number` (running mean float, bounded [1.00, 5.00]).
+> - `parseDomainEvent` explicitly asserts `value.data.newRating !== undefined` throws an error. The field representing the new review's rating is strictly `rating`, and event `version` is `1`.
+>
+> **2. Unique Index & `targetType` Inclusion**:
+> - *Problem*: The early Phase 3 sketch indexed `{ targetId: 1, userId: 1 }`, omitting `targetType`.
+> - *Resolution*: Targets in Hoppy belong to two distinct persistence backends: `EVENT` (Postgres UUIDs) and `HOBBY` (MongoDB ObjectIds/slugs). A composite tuple `(userId, targetId, targetType)` is indexed as unique. This guarantees referential clarity, allows users to review both an event and a hobby if IDs ever collided, and aligns with Mongoose unique constraint enforcement (yielding HTTP 409 Conflict on duplicates).
+>
+> **3. Target-Validation Policy**:
+> - *Perimeter Format Validation*: Review Service validates incoming request payloads syntactically and structurally:
+>   - `targetType` must be strictly `'EVENT'` or `'HOBBY'`.
+>   - For `EVENT`, `targetId` must conform to standard UUID v4 format.
+>   - For `HOBBY`, `targetId` must conform to standard MongoDB ObjectId (24 hex characters) or alphanumeric slug format.
+> - *Microservice Autonomy & Eventual Consistency*: Review Service does NOT issue synchronous HTTP RPC calls across service boundaries to verify entity existence in Event Service or Hobby Service at write time. Synchronous coupling introduces latency, tight coupling, and availability bottlenecks. Instead, Review Service persists the review and outbox event atomically and emits `review.created`. Downstream services (`event-service` and `hobby-service`) consume `review.created` asynchronously to update their local aggregate projections (`averageRating` and `popularity`).
+>
+> **4. Statistical Aggregation Contract**:
+> - Endpoints `GET /api/reviews/stats?targetId={id}&targetType={type}` and `GET /api/reviews/{targetId}/stats` compute:
+>   - `mean`: average rating rounded to 2 decimal places (or 0 if no reviews).
+>   - `totalCount`: total number of reviews for that target.
+>   - `distribution`: object with integer counts per star rating `{ 1: n, 2: n, 3: n, 4: n, 5: n }`.
+
 ### Eventual Consistency Sync Workflow
 When a review is created in `review-service`:
-1. Save `Review` and a `review.created` envelope in the same MongoDB outbox transaction.
+1. Save `Review` and a `review.created` envelope in the same MongoDB outbox collection (`OutboxEvent`).
 2. Publish the pending event with the shared confirmed publisher; use `{ targetId, targetType, rating, aggregateAvg }`.
-3. **Event Service Consumer**: Listens to `review.created`, recalculates `averageRating` for `Event` in Postgres using `AVG(rating)`.
-4. **Hobby Service Consumer**: Listens to `review.created`, recalculates `popularity = popularity + (rating * 2)`.
+3. If immediate publishing fails, the background `OutboxDispatcher` reliably retries unpublished events.
+4. **Event Service Consumer**: Listens to `review.created`, recalculates `averageRating` for `Event` in Postgres using `AVG(rating)`.
+5. **Hobby Service Consumer**: Listens to `review.created`, recalculates `popularity = popularity + (rating * 2)`.
 
 The code below illustrates the envelope fields only; direct publishing after saving the
 review is not a delivery guarantee. The production Review Service must persist its
