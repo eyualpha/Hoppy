@@ -62,6 +62,10 @@ export class NotificationConsumer {
     return this.consumer;
   }
 
+  public isConnected(): boolean {
+    return this.consumer.isConnected();
+  }
+
   get underlyingEmailChannel(): EmailChannel {
     return this.emailChannel;
   }

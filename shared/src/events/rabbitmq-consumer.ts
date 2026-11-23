@@ -83,6 +83,10 @@ export class RabbitMQConsumer {
     await this.connectOnce();
   }
 
+  public isConnected(): boolean {
+    return Boolean(this.connection && this.channel);
+  }
+
   /**
    * Allows injecting an existing channel (useful for testing and in-process setup).
    */

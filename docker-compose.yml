@@ -124,7 +124,7 @@ services:
       rabbitmq:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4001/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4001/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -152,7 +152,7 @@ services:
       mongodb:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4002/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4002/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -187,7 +187,7 @@ services:
       user-service:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4003/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4003/health/ready || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -209,6 +209,9 @@ services:
       USER_SERVICE_URL: http://user-service:4001
       HOBBY_SERVICE_URL: http://hobby-service:4002
       EVENT_SERVICE_URL: http://event-service:4003
+      NOTIFICATION_SERVICE_URL: http://notification-service:4004
+      MATCHING_SERVICE_URL: http://matching-service:4005
+      REVIEW_SERVICE_URL: http://review-service:4006
       REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379/0
     ports:
       - "${API_GATEWAY_PORT:-3000}:3000"
@@ -224,7 +227,111 @@ services:
       redis:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/health || exit 1"]
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3000/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Notification Service — Transactional messaging, SMTP & in-app inbox (Port 4004)
+  # ──────────────────────────────────────────────────────────────────────────
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: hoppy-notification-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4004
+      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-hoppy_mongo}:${MONGO_INITDB_ROOT_PASSWORD:-hoppy_mongo_secret}@mongodb:27017/${NOTIFICATION_DB_NAME:-hoppy_notifications}?authSource=admin
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+      EVENT_SERVICE_URL: http://event-service:4003
+      INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-internal_super_secret}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-your-super-secret-access-key-change-in-production}
+      SMTP_HOST: ${SMTP_HOST:-smtp.ethereal.email}
+      SMTP_PORT: ${SMTP_PORT:-587}
+    ports:
+      - "${NOTIFICATION_SERVICE_PORT:-4004}:4004"
+    networks:
+      - hoppy-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4004/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Matching Service — Vector similarity & recommendations (Port 4005)
+  # ──────────────────────────────────────────────────────────────────────────
+  matching-service:
+    build:
+      context: .
+      dockerfile: services/matching-service/Dockerfile
+    container_name: hoppy-matching-service
+    restart: unless-stopped
+    environment:
+      PORT: 4005
+      ENVIRONMENT: ${NODE_ENV:-development}
+      REDIS_URL: redis://:${REDIS_PASSWORD:-hoppy_redis_secret}@redis:6379/0
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+      HOBBY_SERVICE_URL: http://hobby-service:4002
+      USER_SERVICE_URL: http://user-service:4001
+    ports:
+      - "${MATCHING_SERVICE_PORT:-4005}:4005"
+    networks:
+      - hoppy-network
+    depends_on:
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      hobby-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:4005/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Review Service — Ratings, reviews & eventual consistency aggregation (Port 4006)
+  # ──────────────────────────────────────────────────────────────────────────
+  review-service:
+    build:
+      context: .
+      dockerfile: services/review-service/Dockerfile
+    container_name: hoppy-review-service
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 4006
+      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-hoppy_mongo}:${MONGO_INITDB_ROOT_PASSWORD:-hoppy_mongo_secret}@mongodb:27017/${REVIEW_DB_NAME:-hoppy_reviews}?authSource=admin
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-your-super-secret-access-key-change-in-production}
+    ports:
+      - "${REVIEW_SERVICE_PORT:-4006}:4006"
+    networks:
+      - hoppy-network
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4006/health/ready || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
       interval: 10s
       timeout: 5s
       retries: 5

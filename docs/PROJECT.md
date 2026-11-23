@@ -273,7 +273,7 @@ hoppy/
 
 - [ ] Add circuit breaker (`opossum`) to all inter-service HTTP calls
 - [ ] Add retry with exponential backoff
-- [ ] Implement health check endpoints (`/health`, `/ready`) for every service
+- [x] Implement standardized health check endpoints (`/health` liveness, `/health/ready` readiness, with `/ready` alias) across all services with graceful recommendation degradation fallback
 - [ ] Set up Prometheus metrics collection
 - [ ] Set up Grafana dashboards (request rate, error rate, latency per service)
 - [ ] Integrate Jaeger distributed tracing via OpenTelemetry

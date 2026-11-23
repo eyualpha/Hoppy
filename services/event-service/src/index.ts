@@ -7,12 +7,14 @@ import { config } from './config';
 import { connectDatabase, disconnectDatabase, prisma } from './config/database';
 import { logger } from './config/logger';
 import { EventReviewConsumer } from './consumers/review.consumer';
+import { setGlobalEventPublisher } from './events/event.publisher';
 import { EventOutboxDispatcher } from './events/outbox-dispatcher';
 import { EventRepository } from './repositories/event.repository';
 
 const port = parseInt(process.env.PORT || '4003', 10);
 const server = http.createServer(app);
 const publisher = new RabbitMQEventPublisher(logger);
+setGlobalEventPublisher(publisher);
 const eventReviewConsumer = new EventReviewConsumer({
   eventRepository: new EventRepository(prisma),
 });

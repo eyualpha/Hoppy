@@ -27,6 +27,10 @@ export class RabbitMQEventPublisher {
     await this.connectOnce();
   }
 
+  public isConnected(): boolean {
+    return Boolean(this.connection && this.channel);
+  }
+
   async publish(event: DomainEvent): Promise<void> {
     const channel = this.channel;
     if (!channel) {

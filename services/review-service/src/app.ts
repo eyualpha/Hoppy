@@ -1,3 +1,4 @@
+import { checkMongoose, createHealthRouter } from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -6,6 +7,7 @@ import morgan from 'morgan';
 import swaggerUi from 'swagger-ui-express';
 
 import { swaggerSpec } from './config/swagger';
+import { reviewEventPublisher } from './events/review-publisher';
 import { errorMiddleware } from './middleware/error.middleware';
 import reviewRoutes from './routes/review.routes';
 
@@ -33,17 +35,19 @@ app.get('/api-docs.json', (_req: Request, res: Response) => {
   res.status(200).send(swaggerSpec);
 });
 
-// ── Observability Health Probe ──
-app.get('/health', (_req: Request, res: Response) => {
-  const mongoConnected = mongoose.connection.readyState === 1;
-  res.status(200).json({
-    status: 'healthy',
-    service: 'review-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    database: mongoConnected ? 'connected' : 'disconnected',
-  });
-});
+// ── Health and Readiness Probes (SRS NFR-OBS-002) ──
+app.use(
+  createHealthRouter({
+    serviceName: 'review-service',
+    checks: {
+      database: checkMongoose(mongoose),
+      rabbitmq: () => reviewEventPublisher.isConnected(),
+    },
+    livenessExtra: () => ({
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    }),
+  }),
+);
 
 // ── Reviews & Statistical Aggregation API ──
 app.use('/api/reviews', reviewRoutes);

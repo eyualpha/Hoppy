@@ -63,6 +63,10 @@ export class EventReviewConsumer {
     return this.consumer;
   }
 
+  public isConnected(): boolean {
+    return this.consumer.isConnected();
+  }
+
   setFailureHook(
     hook?: (routingKey: string, payload: unknown, retryCount: number) => Promise<void>,
   ): void {

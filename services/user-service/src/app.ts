@@ -1,9 +1,12 @@
+import { checkPrisma, createHealthRouter } from '@hoppy/shared';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 
+import { prisma } from './config/database';
 import { swaggerSpec } from './config/swagger';
+import { isRabbitMQConnected } from './events/user.events';
 import { errorMiddleware } from './middleware/error.middleware';
 import { requestLoggingMiddleware } from './middleware/logging.middleware';
 import userRoutes from './routes/user.routes';
@@ -27,15 +30,16 @@ app.use(express.urlencoded({ extended: true }));
 // Logging
 app.use(requestLoggingMiddleware);
 
-// Health check
-app.get('/health', (_req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    service: 'user-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
-});
+// Health and Readiness Probes (SRS NFR-OBS-002)
+app.use(
+  createHealthRouter({
+    serviceName: 'user-service',
+    checks: {
+      database: checkPrisma(prisma),
+      rabbitmq: () => isRabbitMQConnected(),
+    },
+  }),
+);
 
 // Swagger documentation (Direct & Proxied via Gateway)
 app.use(['/api-docs', '/api/users/api-docs'], swaggerUi.serve, swaggerUi.setup(swaggerSpec));

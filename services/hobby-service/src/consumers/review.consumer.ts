@@ -30,6 +30,20 @@ const defaultLogger: ConsumerLogger = {
   error: (msg, ctx) => appLogger.error(`[HobbyReviewConsumer] ${msg}`, ctx),
 };
 
+let activeConsumer: HobbyReviewConsumer | null = null;
+
+export function setActiveHobbyConsumer(consumer: HobbyReviewConsumer | null): void {
+  activeConsumer = consumer;
+}
+
+export function getActiveHobbyConsumer(): HobbyReviewConsumer | null {
+  return activeConsumer;
+}
+
+export function isHobbyRabbitMQConnected(): boolean {
+  return activeConsumer ? activeConsumer.isConnected() : false;
+}
+
 export class HobbyReviewConsumer {
   private consumer: RabbitMQConsumer;
   private readonly logger: ConsumerLogger;
@@ -60,6 +74,10 @@ export class HobbyReviewConsumer {
 
   get underlyingConsumer(): RabbitMQConsumer {
     return this.consumer;
+  }
+
+  public isConnected(): boolean {
+    return this.consumer.isConnected();
   }
 
   setFailureHook(
