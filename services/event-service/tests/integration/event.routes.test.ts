@@ -381,4 +381,34 @@ describe('Event Service Integration — Nearby Discovery and RSVP API', () => {
       expect(res.body.data.event.currentAttendees).toBe(3);
     });
   });
+
+  describe('Health Probes (SRS NFR-OBS-002)', () => {
+    it('GET /health returns 200 with service health payload', async () => {
+      const res = await request(app).get('/health');
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('healthy');
+      expect(res.body.service).toBe('event-service');
+      expect(res.body.timestamp).toBeDefined();
+    });
+
+    it('GET /health/ready returns readiness response bounded under 200ms', async () => {
+      const start = Date.now();
+      const res = await request(app).get('/health/ready');
+      const duration = Date.now() - start;
+
+      expect(duration).toBeLessThanOrEqual(200);
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('event-service');
+      expect(res.body.checks).toBeDefined();
+    });
+
+    it('GET /ready aliases /health/ready per PROJECT.md reconciliation', async () => {
+      const res = await request(app).get('/ready');
+
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('event-service');
+      expect(res.body.checks).toBeDefined();
+    });
+  });
 });

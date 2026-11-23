@@ -147,64 +147,158 @@ export function createRetryClient(options: RetryClientOptions = {}): AxiosInstan
 
 ---
 
-## 3. Standardized Health Probes (`/health` & `/health/ready`)
+## 3. Standardized Health Probes (`/health`, `/health/ready`, and `/ready`)
 
-Every microservice implements deep health checks distinguishing between liveness (process up) and readiness (ready to take traffic).
+Every microservice implements deep health checks distinguishing between liveness (process healthy/up) and readiness (ready to take traffic).
 
+### Architectural Rules & Invariants:
+- **Liveness Probe (`/health`)**: Reports immediate process health, uptime, and timestamp without evaluating external dependencies. Responds with HTTP 200.
+- **Readiness Probe (`/health/ready`)**: Performs deep dependency checks against required databases (PostgreSQL/Prisma, MongoDB/Mongoose), message brokers (RabbitMQ), or caching layers (Redis). If all dependencies are `UP`, responds with HTTP 200 (`status: "ready"`). If any required dependency is `DOWN`, responds with HTTP 503 (`status: "not_ready"`). When dependencies recover, readiness automatically transitions back to HTTP 200 without process restart.
+- **Discrepancy Resolution (`/ready` alias)**: In alignment with SRS NFR-OBS-002 (`/health` and `/health/ready`) and resolving the `PROJECT.md` (`/ready`) discrepancy, every service exposes `/ready` as an exact alias to `/health/ready`.
+- **Bounded Latency (<= 200ms)**: Per SRS NFR-OBS-002, all probe checks run under strict timeouts (`150ms` execution threshold) using `Promise.race` in Node.js or `asyncio.wait_for(..., timeout=0.15)` in Python to guarantee responses finish well within 200ms even when downstream dependencies hang.
+- **Graceful Recommendation Degradation (SRS NFR-REL-003)**: If Matching Service is unreachable, lagging, or trips the circuit breaker, the API Gateway catches the proxy error or circuit failure and immediately returns HTTP 200 with `CURATED_POPULAR_HOBBIES` and `fallback: true` instead of failing with an HTTP 502/503.
+
+### Node.js / Express Implementation (`@hoppy/shared/utils/health.ts`):
 ```typescript
 import { Router, Request, Response } from 'express';
-import { PrismaClient } from '@prisma/client';
-import amqp from 'amqplib';
 
-export function createHealthRouter(prisma?: PrismaClient, rabbitUrl?: string): Router {
+export type CheckStatus = 'UP' | 'DOWN';
+export type DependencyCheckFn =
+  | (() => Promise<CheckStatus | boolean | string>)
+  | (() => CheckStatus | boolean | string);
+
+export interface HealthRouterOptions {
+  serviceName: string;
+  checks?: Record<string, DependencyCheckFn>;
+  timeoutMs?: number; // Defaults to 150ms per SRS NFR-OBS-002 200ms limit
+  livenessExtra?: Record<string, unknown> | (() => Record<string, unknown>);
+}
+
+export function createHealthRouter(options: HealthRouterOptions): Router {
   const router = Router();
+  const timeoutMs = options.timeoutMs ?? 150;
 
   // Liveness Probe (K8s: livenessProbe)
   router.get('/health', (_req: Request, res: Response) => {
+    const extra =
+      typeof options.livenessExtra === 'function'
+        ? options.livenessExtra()
+        : options.livenessExtra;
     res.status(200).json({
-      status: 'UP',
+      status: 'healthy',
+      service: options.serviceName,
       uptime: process.uptime(),
-      timestamp: new Date().toISOString()
+      timestamp: new Date().toISOString(),
+      ...(extra || {}),
     });
   });
 
   // Readiness Probe (K8s: readinessProbe)
-  router.get('/health/ready', async (_req: Request, res: Response) => {
-    const checks: Record<string, string> = {};
+  const readinessHandler = async (_req: Request, res: Response) => {
+    const checksRecord: Record<string, string> = {};
     let isReady = true;
 
-    // 1. Database Check
-    if (prisma) {
-      try {
-        await prisma.$queryRaw`SELECT 1`;
-        checks.database = 'UP';
-      } catch (err) {
-        checks.database = 'DOWN';
-        isReady = false;
+    if (options.checks && Object.keys(options.checks).length > 0) {
+      const results = await Promise.all(
+        Object.entries(options.checks).map(async ([depName, checkFn]) => {
+          try {
+            const raw = await runWithTimeout(checkFn, timeoutMs, 'DOWN');
+            return [depName, raw === 'UP' || raw === true ? 'UP' : 'DOWN'];
+          } catch {
+            return [depName, 'DOWN'];
+          }
+        }),
+      );
+      for (const [dep, status] of results) {
+        checksRecord[dep] = status;
+        if (status !== 'UP') isReady = false;
       }
     }
 
-    // 2. RabbitMQ Check
-    if (rabbitUrl) {
-      try {
-        const conn = await amqp.connect(rabbitUrl);
-        await conn.close();
-        checks.rabbitmq = 'UP';
-      } catch (err) {
-        checks.rabbitmq = 'DOWN';
-        isReady = false;
-      }
-    }
-
-    const statusCode = isReady ? 200 : 503;
-    res.status(statusCode).json({
-      status: isReady ? 'READY' : 'DEGRADED',
-      checks,
-      timestamp: new Date().toISOString()
+    res.status(isReady ? 200 : 503).json({
+      status: isReady ? 'ready' : 'not_ready',
+      service: options.serviceName,
+      checks: checksRecord,
+      timestamp: new Date().toISOString(),
     });
-  });
+  };
 
+  router.get('/health/ready', readinessHandler);
+  router.get('/ready', readinessHandler);
   return router;
+}
+```
+
+### Python / FastAPI Equivalent (`matching-service`):
+```python
+@app.get("/health", response_model=HealthResponse)
+def health() -> Dict[str, Any]:
+    """Liveness probe reporting process status."""
+    return {
+        "status": "healthy",
+        "service": "matching-service",
+        "environment": settings.environment,
+        "uptime": round(time.time() - _start_time, 2),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.get("/health/ready", response_model=HealthResponse)
+@app.get("/ready", response_model=HealthResponse)
+async def health_ready() -> JSONResponse:
+    """Readiness probe checking backing Redis & RabbitMQ within bounded 150ms timeout."""
+    checks: Dict[str, str] = {}
+    is_ready = True
+
+    try:
+        is_redis_healthy = await asyncio.wait_for(redis_store.ping(), timeout=0.15)
+        checks["redis"] = "UP" if is_redis_healthy else "DOWN"
+        if not is_redis_healthy:
+            is_ready = False
+    except Exception:
+        checks["redis"] = "DOWN"
+        is_ready = False
+
+    if event_worker is not None:
+        checks["rabbitmq"] = "UP" if event_worker.is_connected() else "DOWN"
+        if checks["rabbitmq"] != "UP":
+            is_ready = False
+
+    status_code = status.HTTP_200_OK if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": "ready" if is_ready else "not_ready",
+            "service": "matching-service",
+            "checks": checks,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+```
+
+### Graceful Recommendation Fallback Contract (Gateway):
+When Matching Service is unreachable, `GET /api/recommendations/:userId` delivers the curated fallback list:
+```json
+{
+  "userId": "123e4567-e89b-12d3-a456-426614174000",
+  "recommendations": [
+    {
+      "hobbyId": "curated-hiking",
+      "name": "Hiking & Trekking",
+      "score": 1.0,
+      "description": "Outdoor trail walking and mountain hiking adventures",
+      "tags": ["outdoors", "fitness", "nature"]
+    },
+    {
+      "hobbyId": "curated-photography",
+      "name": "Photography",
+      "score": 0.95,
+      "description": "Capturing landscapes, portraits, and street photography",
+      "tags": ["creative", "arts", "visual"]
+    }
+  ],
+  "cached": false,
+  "fallback": true
 }
 ```
 

@@ -19,6 +19,8 @@ const ALWAYS_PUBLIC_PATHS = [
   '/api/reviews/api-docs',
   '/api/reviews/api-docs.json',
   '/health',
+  '/health/ready',
+  '/ready',
   '/api-docs',
   '/api-docs.json',
 ];

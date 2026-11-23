@@ -121,6 +121,50 @@ describe('API Gateway Integration Tests', () => {
       expect(res.body.service).toBe('api-gateway');
       expect(res.body.timestamp).toBeDefined();
     });
+
+    it('GET /health/ready should return readiness status bounded under 200ms', async () => {
+      const start = Date.now();
+      const res = await dispatchRequest({ method: 'GET', url: '/health/ready' });
+      const duration = Date.now() - start;
+
+      expect(duration).toBeLessThanOrEqual(200);
+      expect([200, 503]).toContain(res.statusCode);
+      expect(res.body.service).toBe('api-gateway');
+      expect(res.body.checks).toBeDefined();
+    });
+
+    it('GET /ready should alias /health/ready per PROJECT.md reconciliation', async () => {
+      const res = await dispatchRequest({ method: 'GET', url: '/ready' });
+
+      expect([200, 503]).toContain(res.statusCode);
+      expect(res.body.service).toBe('api-gateway');
+      expect(res.body.checks).toBeDefined();
+    });
+  });
+
+  describe('Graceful Recommendation Fallback (SRS NFR-REL-003)', () => {
+    it('should return 200 with curated popular hobbies when Matching Service is unavailable', async () => {
+      const validToken = jwt.sign(
+        { userId: '123e4567-e89b-12d3-a456-426614174000', email: 'test@example.com' },
+        config.jwt.accessSecret,
+      );
+
+      const res = await dispatchRequest({
+        method: 'GET',
+        url: '/api/recommendations/123e4567-e89b-12d3-a456-426614174000',
+        headers: {
+          authorization: `Bearer ${validToken}`,
+        },
+      });
+
+      expect(res.statusCode).toBe(200);
+      expect(res.body.fallback).toBe(true);
+      expect(Array.isArray(res.body.recommendations)).toBe(true);
+      expect((res.body.recommendations as Array<{ hobbyId: string }>).length).toBeGreaterThan(0);
+      expect((res.body.recommendations as Array<{ hobbyId: string }>)[0]).toHaveProperty('hobbyId');
+      expect((res.body.recommendations as Array<{ name: string }>)[0]).toHaveProperty('name');
+      expect((res.body.recommendations as Array<{ score: number }>)[0]).toHaveProperty('score');
+    });
   });
 
   describe('Route Not Found (404 Fallback)', () => {

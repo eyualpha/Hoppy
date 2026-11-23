@@ -280,5 +280,24 @@ describe('Notification Service — In-App Inbox HTTP Routes Integration (HOPPY-2
       expect(res.body.service).toBe('notification-service');
       expect(res.body.database).toBeDefined();
     });
+
+    it('GET /health/ready returns readiness response bounded under 200ms', async () => {
+      const start = Date.now();
+      const res = await request(app).get('/health/ready');
+      const duration = Date.now() - start;
+
+      expect(duration).toBeLessThanOrEqual(200);
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('notification-service');
+      expect(res.body.checks).toBeDefined();
+    });
+
+    it('GET /ready aliases /health/ready per PROJECT.md reconciliation', async () => {
+      const res = await request(app).get('/ready');
+
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('notification-service');
+      expect(res.body.checks).toBeDefined();
+    });
   });
 });

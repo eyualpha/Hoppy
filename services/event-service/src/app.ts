@@ -1,10 +1,13 @@
+import { checkPrisma, createHealthRouter } from '@hoppy/shared';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
 
+import { prisma } from './config/database';
 import { swaggerSpec } from './config/swagger';
+import { isEventRabbitMQConnected } from './events/event.publisher';
 import eventRoutes from './routes/event.routes';
 
 dotenv.config();
@@ -21,14 +24,16 @@ app.get(['/api-docs.json', '/api/events/api-docs.json'], (_req: Request, res: Re
   res.send(swaggerSpec);
 });
 
-app.get('/health', (_req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    service: 'event-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
-});
+// Health and Readiness Probes (SRS NFR-OBS-002)
+app.use(
+  createHealthRouter({
+    serviceName: 'event-service',
+    checks: {
+      database: checkPrisma(prisma),
+      rabbitmq: isEventRabbitMQConnected,
+    },
+  }),
+);
 
 app.use(['/api/events', '/events'], eventRoutes);
 

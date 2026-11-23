@@ -1,9 +1,12 @@
+import { checkMongoose, createHealthRouter } from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
+import mongoose from 'mongoose';
 import swaggerUi from 'swagger-ui-express';
 
 import { swaggerSpec } from './config/swagger';
+import { isHobbyRabbitMQConnected } from './consumers/review.consumer';
 import { errorMiddleware } from './middleware/error.middleware';
 import categoryRoutes from './routes/category.routes';
 import hobbyRoutes from './routes/hobby.routes';
@@ -31,14 +34,16 @@ app.get(['/api-docs.json', '/api/hobbies/api-docs.json'], (_req: Request, res: R
   res.send(swaggerSpec);
 });
 
-app.get('/health', (_req, res) => {
-  res.status(200).json({
-    status: 'healthy',
-    service: 'hobby-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-  });
-});
+// Health and Readiness Probes (SRS NFR-OBS-002)
+app.use(
+  createHealthRouter({
+    serviceName: 'hobby-service',
+    checks: {
+      database: checkMongoose(mongoose),
+      rabbitmq: isHobbyRabbitMQConnected,
+    },
+  }),
+);
 
 app.use('/api/hobbies', hobbyRoutes);
 app.use('/api/categories', categoryRoutes);

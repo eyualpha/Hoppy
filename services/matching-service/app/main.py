@@ -1,8 +1,11 @@
+import asyncio
 import json
 import logging
 import os
 import threading
+import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, status
@@ -20,6 +23,8 @@ from app.services.hobby_client import HobbyClient
 from app.services.redis_store import RedisStore
 
 logger = logging.getLogger(__name__)
+
+_start_time = time.time()
 
 engine = MatchingEngine()
 redis_store = RedisStore(redis_url=settings.redis_url)
@@ -64,32 +69,46 @@ def health() -> Dict[str, Any]:
         "status": "healthy",
         "service": "matching-service",
         "environment": settings.environment,
+        "uptime": round(time.time() - _start_time, 2),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
 @app.get("/health/ready", response_model=HealthResponse)
+@app.get("/ready", response_model=HealthResponse)
 async def health_ready() -> JSONResponse:
-    """Readiness probe checking backing Redis connectivity per SRS NFR-OBS-002."""
-    is_redis_healthy = await redis_store.ping()
-    if is_redis_healthy:
-        return JSONResponse(
-            status_code=status.HTTP_200_OK,
-            content={
-                "status": "ready",
-                "service": "matching-service",
-                "environment": settings.environment,
-                "redis": "connected",
-            },
-        )
-    return JSONResponse(
-        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        content={
-            "status": "not_ready",
-            "service": "matching-service",
-            "environment": settings.environment,
-            "redis": "disconnected",
-        },
+    """Readiness probe checking backing Redis & RabbitMQ connectivity."""
+    checks: Dict[str, str] = {}
+    is_ready = True
+
+    # 1. Bounded Redis ping (<= 150ms timeout)
+    try:
+        is_redis_healthy = await asyncio.wait_for(redis_store.ping(), timeout=0.15)
+        checks["redis"] = "UP" if is_redis_healthy else "DOWN"
+        if not is_redis_healthy:
+            is_ready = False
+    except Exception:
+        checks["redis"] = "DOWN"
+        is_ready = False
+
+    # 2. RabbitMQ check if EventWorker is active
+    if event_worker is not None:
+        checks["rabbitmq"] = "UP" if event_worker.is_connected() else "DOWN"
+        if checks["rabbitmq"] != "UP":
+            is_ready = False
+
+    status_code = (
+        status.HTTP_200_OK if is_ready else status.HTTP_503_SERVICE_UNAVAILABLE
     )
+    content = {
+        "status": "ready" if is_ready else "not_ready",
+        "service": "matching-service",
+        "environment": settings.environment,
+        "redis": "connected" if checks.get("redis") == "UP" else "disconnected",
+        "checks": checks,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    return JSONResponse(status_code=status_code, content=content)
 
 
 @app.get("/api/recommendations/openapi.json", include_in_schema=False)

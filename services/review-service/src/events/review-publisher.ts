@@ -37,6 +37,10 @@ export class ReviewEventPublisher {
     }
   }
 
+  public isConnected(): boolean {
+    return this.publisher.isConnected();
+  }
+
   async close(): Promise<void> {
     this.stopped = true;
     if (this.timer) {

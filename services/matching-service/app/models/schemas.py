@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
@@ -37,3 +37,7 @@ class HealthResponse(BaseModel):
     service: str
     environment: Optional[str] = None
     redis: Optional[str] = None
+    rabbitmq: Optional[str] = None
+    checks: Optional[Dict[str, str]] = None
+    timestamp: Optional[str] = None
+    uptime: Optional[float] = None

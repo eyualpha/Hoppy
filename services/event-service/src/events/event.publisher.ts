@@ -26,4 +26,14 @@ export class EventDomainPublisher {
   }
 }
 
+let globalPublisher: RabbitMQEventPublisher | null = null;
+
+export function setGlobalEventPublisher(pub: RabbitMQEventPublisher | null): void {
+  globalPublisher = pub;
+}
+
+export function isEventRabbitMQConnected(): boolean {
+  return globalPublisher ? globalPublisher.isConnected() : false;
+}
+
 export { RabbitMQEventPublisher };

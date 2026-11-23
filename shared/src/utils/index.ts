@@ -1,4 +1,5 @@
 export * from './circuit-breaker';
+export * from './health';
 export * from './http-retry';
 
 export interface ApiResponse<T = unknown> {

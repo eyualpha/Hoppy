@@ -3,9 +3,10 @@ import mongoose from 'mongoose';
 import app from './app';
 import { config } from './config';
 import { logger } from './config/logger';
-import { HobbyReviewConsumer } from './consumers/review.consumer';
+import { HobbyReviewConsumer, setActiveHobbyConsumer } from './consumers/review.consumer';
 
 const hobbyReviewConsumer = new HobbyReviewConsumer();
+setActiveHobbyConsumer(hobbyReviewConsumer);
 
 async function start(): Promise<void> {
   await mongoose.connect(config.mongoUri);

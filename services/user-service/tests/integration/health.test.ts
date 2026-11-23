@@ -91,6 +91,26 @@ describe('Health and Application Foundation', () => {
     expect(typeof res.body.uptime).toBe('number');
   });
 
+  it('GET /health/ready should return readiness probe response with checks within 200ms', async () => {
+    const start = Date.now();
+    const res = await dispatchRequest({ method: 'GET', url: '/health/ready' });
+    const duration = Date.now() - start;
+
+    expect(duration).toBeLessThanOrEqual(200);
+    expect([200, 503]).toContain(res.statusCode);
+    expect(res.body).toHaveProperty('service', 'user-service');
+    expect(res.body).toHaveProperty('checks');
+    expect(res.body).toHaveProperty('timestamp');
+  });
+
+  it('GET /ready should alias /health/ready per PROJECT.md reconciliation', async () => {
+    const res = await dispatchRequest({ method: 'GET', url: '/ready' });
+
+    expect([200, 503]).toContain(res.statusCode);
+    expect(res.body).toHaveProperty('service', 'user-service');
+    expect(res.body).toHaveProperty('checks');
+  });
+
   it('GET /api-docs.json should serve OpenAPI specification', async () => {
     const res = await dispatchRequest({ method: 'GET', url: '/api-docs.json' });
 

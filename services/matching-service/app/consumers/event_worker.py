@@ -378,6 +378,15 @@ class EventWorker:
         finally:
             self.stop()
 
+    def is_connected(self) -> bool:
+        """Report whether connection and channel are open and active."""
+        return bool(
+            self._connection
+            and self._connection.is_open
+            and self._channel
+            and self._channel.is_open
+        )
+
     def stop(self) -> None:
         """Gracefully stop consuming and close connections."""
         self._running = False

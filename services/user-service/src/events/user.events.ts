@@ -20,6 +20,10 @@ export async function connectToRabbitMQ(): Promise<void> {
   }
 }
 
+export function isRabbitMQConnected(): boolean {
+  return publisher.isConnected();
+}
+
 export async function closeRabbitMQ(): Promise<void> {
   let closeError: unknown;
   try {

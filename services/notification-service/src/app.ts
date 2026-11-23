@@ -1,3 +1,4 @@
+import { checkMongoose, createHealthRouter } from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -36,17 +37,19 @@ app.get('/api-docs.json', (_req: Request, res: Response) => {
   res.status(200).send(swaggerSpec);
 });
 
-// ── Observability Health Probe ──
-app.get('/health', (_req: Request, res: Response) => {
-  const mongoConnected = mongoose.connection.readyState === 1;
-  res.status(200).json({
-    status: 'healthy',
-    service: 'notification-service',
-    timestamp: new Date().toISOString(),
-    uptime: process.uptime(),
-    database: mongoConnected ? 'connected' : 'disconnected',
-  });
-});
+// ── Health and Readiness Probes (SRS NFR-OBS-002) ──
+app.use(
+  createHealthRouter({
+    serviceName: 'notification-service',
+    checks: {
+      database: checkMongoose(mongoose),
+      rabbitmq: () => notificationConsumer.isConnected(),
+    },
+    livenessExtra: () => ({
+      database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    }),
+  }),
+);
 
 // ── Internal Ops Replay Endpoint for Dead Lettered Messages ──
 app.post('/internal/replay-dlq', async (req: Request, res: Response) => {

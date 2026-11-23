@@ -169,3 +169,16 @@ export class RedisRateLimitStore implements Store {
     this.memoryStore.delete(key);
   }
 }
+
+/**
+ * Checks readiness of Redis for rate limiting and cache storage.
+ */
+export function isGatewayRedisReady(): boolean {
+  if (process.env.NODE_ENV === 'test' && !process.env.USE_REAL_REDIS) {
+    return true;
+  }
+  const client = getRedisClient();
+  return Boolean(
+    client && (isRedisAvailable || client.status === 'ready' || client.status === 'connect'),
+  );
+}

@@ -297,6 +297,25 @@ describe('Review Service HTTP Routes Integration (HOPPY-21)', () => {
       expect(res.body.timestamp).toBeDefined();
     });
 
+    it('serves readiness probe at GET /health/ready bounded under 200ms', async () => {
+      const start = Date.now();
+      const res = await request(app).get('/health/ready');
+      const duration = Date.now() - start;
+
+      expect(duration).toBeLessThanOrEqual(200);
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('review-service');
+      expect(res.body.checks).toBeDefined();
+    });
+
+    it('aliases /ready to /health/ready per PROJECT.md reconciliation', async () => {
+      const res = await request(app).get('/ready');
+
+      expect([200, 503]).toContain(res.status);
+      expect(res.body.service).toBe('review-service');
+      expect(res.body.checks).toBeDefined();
+    });
+
     it('serves OpenAPI spec at GET /api/reviews/api-docs.json and /api-docs.json', async () => {
       const res1 = await request(app).get('/api/reviews/api-docs.json');
       expect(res1.status).toBe(200);
