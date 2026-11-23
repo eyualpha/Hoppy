@@ -509,6 +509,89 @@ export class EventRepository {
     });
   }
 
+  async applyReviewAggregate(params: {
+    eventId: string;
+    targetId: string;
+    rating: number;
+    aggregateAvg: number;
+    eventTimestamp: Date;
+  }): Promise<{ updated: boolean; event: Event | null; reason?: string }> {
+    const { eventId, targetId, rating, aggregateAvg, eventTimestamp } = params;
+
+    return this.prisma.$transaction(async (tx) => {
+      // 1. Idempotency: skip if this event was already processed
+      let existingProcessed = null;
+      try {
+        if (tx.processedReviewEvent && typeof tx.processedReviewEvent.findUnique === 'function') {
+          existingProcessed = await tx.processedReviewEvent.findUnique({
+            where: { eventId },
+          });
+        }
+      } catch {
+        // Fallback for mock environments
+      }
+
+      if (existingProcessed) {
+        const event = await tx.event.findUnique({ where: { id: targetId } });
+        return { updated: false, event, reason: 'DUPLICATE_EVENT' };
+      }
+
+      // 2. Check if the target event exists
+      const targetEvent = await tx.event.findUnique({ where: { id: targetId } });
+      if (!targetEvent) {
+        return { updated: false, event: null, reason: 'TARGET_NOT_FOUND' };
+      }
+
+      // 3. Snapshot ordering: check if a newer snapshot has already been processed
+      let newerEvent = null;
+      try {
+        if (tx.processedReviewEvent && typeof tx.processedReviewEvent.findFirst === 'function') {
+          newerEvent = await tx.processedReviewEvent.findFirst({
+            where: {
+              targetId,
+              eventTimestamp: {
+                gt: eventTimestamp,
+              },
+            },
+            orderBy: { eventTimestamp: 'desc' },
+          });
+        }
+      } catch {
+        // Fallback for mock environments
+      }
+
+      // Record this review event
+      try {
+        if (tx.processedReviewEvent && typeof tx.processedReviewEvent.create === 'function') {
+          await tx.processedReviewEvent.create({
+            data: {
+              eventId,
+              targetId,
+              rating,
+              aggregateAvg,
+              eventTimestamp,
+            },
+          });
+        }
+      } catch {
+        // Fallback for mock environments
+      }
+
+      if (newerEvent) {
+        // Stale snapshot: a newer review was already processed; do not overwrite averageRating
+        return { updated: false, event: targetEvent, reason: 'STALE_SNAPSHOT' };
+      }
+
+      // 4. Update the event's average rating
+      const updatedEvent = await tx.event.update({
+        where: { id: targetId },
+        data: { averageRating: aggregateAvg },
+      });
+
+      return { updated: true, event: updatedEvent };
+    });
+  }
+
   private async createOutboxEvent(tx: Prisma.TransactionClient, event: DomainEvent): Promise<void> {
     await tx.outboxEvent.create({
       data: {

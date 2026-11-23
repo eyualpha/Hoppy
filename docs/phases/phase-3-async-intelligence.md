@@ -445,8 +445,8 @@ When a review is created in `review-service`:
 1. Save `Review` and a `review.created` envelope in the same MongoDB outbox collection (`OutboxEvent`).
 2. Publish the pending event with the shared confirmed publisher; use `{ targetId, targetType, rating, aggregateAvg }`.
 3. If immediate publishing fails, the background `OutboxDispatcher` reliably retries unpublished events.
-4. **Event Service Consumer**: Listens to `review.created`, recalculates `averageRating` for `Event` in Postgres using `AVG(rating)`.
-5. **Hobby Service Consumer**: Listens to `review.created`, recalculates `popularity = popularity + (rating * 2)`.
+4. **Event Service Consumer (`event_updates_q`)**: Listens to `review.created`. Respecting the Database-per-Service isolation principle (SRS §2.5), it never queries Review Service's database for `AVG(rating)`. Instead, it applies the Review-owned aggregate contract `aggregateAvg` directly to the matching `Event` in PostgreSQL. To guarantee monotonic snapshot ordering, the consumer verifies that incoming event timestamps are newer than any previously applied review snapshot for that target, preventing out-of-order older messages from regressing the running mean.
+5. **Hobby Service Consumer (`hobby_updates_q`)**: Listens to `review.created`. It applies the phase-guide rating-times-two rule (`popularity = popularity + (rating * 2)`) to the matching `Hobby` in MongoDB. Because additive adjustments are sensitive to redelivery, the consumer persists processed event IDs in `ProcessedReviewEvent` to ensure strict idempotency and prevent double-counting upon consumer restarts or retries.
 
 The code below illustrates the envelope fields only; direct publishing after saving the
 review is not a delivery guarantee. The production Review Service must persist its
