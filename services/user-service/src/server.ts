@@ -1,8 +1,11 @@
+import './tracing';
+
 import app from './app';
 import { config } from './config';
 import { connectDatabase, disconnectDatabase } from './config/database';
 import { logger } from './config/logger';
 import { closeRabbitMQ, connectToRabbitMQ } from './events/user.events';
+import { shutdownTracing } from './tracing';
 import { handleGracefulShutdown } from './utils/shutdown';
 
 async function main(): Promise<void> {
@@ -27,6 +30,7 @@ async function main(): Promise<void> {
       closeRabbitMQ,
       disconnectDatabase,
     });
+    await shutdownTracing();
   };
 
   process.on('SIGTERM', () => void shutdown('SIGTERM'));

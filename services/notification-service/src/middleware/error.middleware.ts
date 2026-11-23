@@ -1,6 +1,7 @@
 import { ErrorRequestHandler } from 'express';
 import { Error as MongooseError } from 'mongoose';
 
+import { logger } from '../config/logger';
 import { AppError } from '../services/app-error';
 
 export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) => {
@@ -42,8 +43,10 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
     return;
   }
 
-  // eslint-disable-next-line no-console
-  console.error('[NotificationService] Unhandled error:', error);
+  logger.error('Unhandled error in notification service', {
+    error: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
+  });
   res.status(500).json({
     success: false,
     message: error instanceof Error ? error.message : 'Internal server error',

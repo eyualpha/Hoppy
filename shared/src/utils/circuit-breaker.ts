@@ -3,6 +3,10 @@ import CircuitBreaker from 'opossum';
 import { Gauge, register as defaultRegistry } from 'prom-client';
 
 import { createRetryClient } from './http-retry';
+import { createStructuredLogger } from './logger';
+import { getRequestContext } from './request-context';
+
+const breakerLogger = createStructuredLogger('circuit-breaker');
 
 // Prometheus gauge for circuit breaker state (0 = CLOSED, 1 = HALF-OPEN, 2 = OPEN)
 export const circuitBreakerStateGauge =
@@ -103,15 +107,64 @@ export class ResilientHttpClient {
 
     this.breaker.on('close', () => {
       circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 0);
+      breakerLogger.info(`Circuit breaker closed for ${this.serviceName}:${this.operationName}`, {
+        service: this.serviceName,
+        operation: this.operationName,
+        state: 'CLOSED',
+      });
     });
 
     this.breaker.on('halfOpen', () => {
       circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 1);
+      breakerLogger.warn(
+        `Circuit breaker half-opened for ${this.serviceName}:${this.operationName}`,
+        {
+          service: this.serviceName,
+          operation: this.operationName,
+          state: 'HALF_OPEN',
+        },
+      );
     });
 
     this.breaker.on('open', () => {
       circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 2);
+      breakerLogger.error(
+        `Circuit breaker tripped OPEN for ${this.serviceName}:${this.operationName}`,
+        {
+          service: this.serviceName,
+          operation: this.operationName,
+          state: 'OPEN',
+        },
+      );
     });
+
+    this.breaker.on('fallback', (_result: unknown, err: unknown) => {
+      breakerLogger.warn(
+        `Circuit breaker fallback executed for ${this.serviceName}:${this.operationName}`,
+        {
+          service: this.serviceName,
+          operation: this.operationName,
+          error: (err as Error)?.message,
+        },
+      );
+    });
+  }
+
+  private injectTraceContext(config: AxiosRequestConfig): AxiosRequestConfig {
+    const reqCtx = getRequestContext();
+    if (reqCtx) {
+      config.headers = config.headers || {};
+      if (!config.headers['x-request-id'] && reqCtx.requestId) {
+        config.headers['x-request-id'] = reqCtx.requestId;
+      }
+      if (!config.headers['x-correlation-id'] && reqCtx.correlationId) {
+        config.headers['x-correlation-id'] = reqCtx.correlationId;
+      }
+      if (!config.headers['traceparent'] && reqCtx.traceparent) {
+        config.headers['traceparent'] = reqCtx.traceparent;
+      }
+    }
+    return config;
   }
 
   /**
@@ -120,7 +173,7 @@ export class ResilientHttpClient {
    * If fallback executes, returns fallback typed value directly.
    */
   public async request<T = unknown>(config: AxiosRequestConfig): Promise<T> {
-    const res = await this.breaker.fire(config);
+    const res = await this.breaker.fire(this.injectTraceContext(config));
     if (isAxiosResponse(res)) {
       return res.data;
     }
@@ -131,7 +184,7 @@ export class ResilientHttpClient {
    * Returns the raw AxiosResponse (or fallback result).
    */
   public async requestRaw<T = unknown>(config: AxiosRequestConfig): Promise<AxiosResponse<T>> {
-    const res = await this.breaker.fire(config);
+    const res = await this.breaker.fire(this.injectTraceContext(config));
     return res as AxiosResponse<T>;
   }
 

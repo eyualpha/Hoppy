@@ -1,3 +1,5 @@
+import './tracing';
+
 import http from 'http';
 
 import { RabbitMQEventPublisher } from '@hoppy/shared';
@@ -10,6 +12,7 @@ import { EventReviewConsumer } from './consumers/review.consumer';
 import { setGlobalEventPublisher } from './events/event.publisher';
 import { EventOutboxDispatcher } from './events/outbox-dispatcher';
 import { EventRepository } from './repositories/event.repository';
+import { shutdownTracing } from './tracing';
 
 const port = parseInt(process.env.PORT || '4003', 10);
 const server = http.createServer(app);
@@ -50,6 +53,7 @@ export async function shutdown(): Promise<void> {
   await eventReviewConsumer.close();
   await publisher.close();
   await disconnectDatabase();
+  await shutdownTracing();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 

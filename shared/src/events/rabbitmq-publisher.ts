@@ -1,5 +1,8 @@
 import amqp, { ChannelModel, ConfirmChannel, Message } from 'amqplib';
 
+import { getRequestContext } from '../utils/request-context';
+import { getActiveTraceContext } from '../utils/tracing';
+
 import { DOMAIN_EVENT_EXCHANGE, type DomainEvent } from './index';
 
 export interface EventPublisherLogger {
@@ -37,6 +40,24 @@ export class RabbitMQEventPublisher {
       throw new Error('RabbitMQ publisher is not connected');
     }
 
+    const reqCtx = getRequestContext();
+    const activeTrace = getActiveTraceContext();
+    const traceparent = event.traceparent || activeTrace.traceparent || reqCtx?.traceparent;
+    const correlationId = event.correlationId || reqCtx?.correlationId || event.eventId;
+    const requestId = reqCtx?.requestId || correlationId;
+
+    if (traceparent && !event.traceparent) {
+      event.traceparent = traceparent;
+    }
+    if (correlationId && !event.correlationId) {
+      event.correlationId = correlationId;
+    }
+
+    const messageHeaders: Record<string, unknown> = {};
+    if (traceparent) messageHeaders.traceparent = traceparent;
+    if (correlationId) messageHeaders['x-correlation-id'] = correlationId;
+    if (requestId) messageHeaders['x-request-id'] = requestId;
+
     await new Promise<void>((resolve, reject) => {
       let returnedError: Error | null = null;
       const onReturn = (message: Message) => {
@@ -57,6 +78,7 @@ export class RabbitMQEventPublisher {
             contentType: 'application/json',
             messageId: event.eventId,
             timestamp: Date.parse(event.timestamp),
+            headers: messageHeaders,
           },
           (error) => {
             channel.removeListener('return', onReturn);

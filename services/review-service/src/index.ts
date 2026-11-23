@@ -1,10 +1,14 @@
+import './tracing';
+
 import http from 'http';
 
 import mongoose from 'mongoose';
 
 import app from './app';
 import { config } from './config';
+import { logger } from './config/logger';
 import { reviewEventPublisher } from './events/review-publisher';
+import { shutdownTracing } from './tracing';
 
 const port = config.port;
 const mongoUri = config.mongoUri;
@@ -15,26 +19,21 @@ const server = http.createServer(app);
 async function bootstrap(): Promise<void> {
   try {
     await mongoose.connect(mongoUri);
-    // eslint-disable-next-line no-console
-    console.log('[Review-Service] Connected to MongoDB');
+    logger.info('Connected to MongoDB');
   } catch (mongoError) {
-    // eslint-disable-next-line no-console
-    console.warn('[Review-Service] MongoDB connection warning:', mongoError);
+    logger.warn('MongoDB connection warning:', { error: mongoError });
   }
 
   try {
     await reviewEventPublisher.connect(rabbitUrl);
-    // eslint-disable-next-line no-console
-    console.log('[Review-Service] RabbitMQ publisher connected and outbox dispatcher active');
+    logger.info('RabbitMQ publisher connected and outbox dispatcher active');
   } catch (rabbitError) {
-    // eslint-disable-next-line no-console
-    console.warn('[Review-Service] RabbitMQ publisher connection warning:', rabbitError);
+    logger.warn('RabbitMQ publisher connection warning:', { error: rabbitError });
   }
 
   if (process.env.NODE_ENV !== 'test') {
     server.listen(port, () => {
-      // eslint-disable-next-line no-console
-      console.log(`[Review-Service] Running on port ${port}`);
+      logger.info(`Running on port ${port}`);
     });
   }
 }
@@ -46,6 +45,7 @@ if (process.env.NODE_ENV !== 'test') {
 export async function shutdown(): Promise<void> {
   await reviewEventPublisher.close();
   await mongoose.disconnect();
+  await shutdownTracing();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 

@@ -3,6 +3,7 @@ import {
   createHealthRouter,
   createMetricsMiddleware,
   createMetricsRouter,
+  requestContextMiddleware,
 } from '@hoppy/shared';
 import cors from 'cors';
 import dotenv from 'dotenv';
@@ -21,6 +22,9 @@ const app = express();
 app.use(helmet());
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
+
+// Correlation & Request Context
+app.use(requestContextMiddleware);
 
 // Observability & Metrics
 app.use(createMetricsMiddleware('event-service'));

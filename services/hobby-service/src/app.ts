@@ -3,6 +3,7 @@ import {
   createHealthRouter,
   createMetricsMiddleware,
   createMetricsRouter,
+  requestContextMiddleware,
 } from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
@@ -31,6 +32,9 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+
+// Correlation & Request Context
+app.use(requestContextMiddleware);
 
 // Observability & Metrics
 app.use(createMetricsMiddleware('hobby-service'));

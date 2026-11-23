@@ -19,6 +19,8 @@ export interface BaseEvent<T> {
   timestamp: string;
   version: typeof EVENT_VERSION;
   data: T;
+  traceparent?: string;
+  correlationId?: string;
 }
 
 export interface UserRegisteredPayload {

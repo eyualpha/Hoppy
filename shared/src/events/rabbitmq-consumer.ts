@@ -1,5 +1,8 @@
 import amqp, { Channel, ChannelModel, ConsumeMessage } from 'amqplib';
 
+import { runWithRequestContext } from '../utils/request-context';
+import { extractCarrierContext, getActiveTraceContext, runInSpan } from '../utils/tracing';
+
 import { DOMAIN_EVENT_EXCHANGE } from './index';
 
 export const DEFAULT_DLX_EXCHANGE = 'hoppy_dlx';
@@ -153,17 +156,68 @@ export class RabbitMQConsumer {
       return;
     }
 
+    const traceparent =
+      (headers['traceparent'] as string) ||
+      (parsedContent as { traceparent?: string })?.traceparent;
+    const correlationId =
+      (headers['x-correlation-id'] as string) ||
+      (parsedContent as { correlationId?: string })?.correlationId ||
+      msg.properties.messageId ||
+      '';
+    const requestId = (headers['x-request-id'] as string) || correlationId;
+
+    let traceId: string | undefined;
+    let spanId: string | undefined;
+    if (typeof traceparent === 'string' && traceparent.startsWith('00-')) {
+      const parts = traceparent.split('-');
+      traceId = parts[1];
+      spanId = parts[2];
+    }
+
+    const contextData = {
+      correlationId,
+      requestId,
+      traceId,
+      spanId,
+      traceparent,
+    };
+
     try {
       if (!this.handler) {
         throw new Error(`No message handler registered for queue ${this.queueName}`);
       }
 
-      await this.handler(parsedContent, msg);
+      const carrier: Record<string, string> = {};
+      if (traceparent) {
+        carrier['traceparent'] = traceparent;
+      }
+      const parentCtx = extractCarrierContext(carrier);
+
+      await runInSpan(
+        'rabbitmq-consumer',
+        `consume ${msg.fields.routingKey}`,
+        async () => {
+          const activeTrace = getActiveTraceContext();
+          const activeContextData = {
+            ...contextData,
+            traceId: activeTrace.traceId || traceId,
+            spanId: activeTrace.spanId || spanId,
+            traceparent: activeTrace.traceparent || traceparent,
+          };
+          await runWithRequestContext(activeContextData, async () => {
+            await this.handler!(parsedContent, msg);
+          });
+        },
+        parentCtx,
+      );
       channel.ack(msg);
       this.logger.info('Message processed and acknowledged successfully', {
         messageId: msg.properties.messageId,
         routingKey: msg.fields.routingKey,
         retryCount,
+        traceId,
+        spanId,
+        correlationId,
       });
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
