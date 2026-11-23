@@ -54,85 +54,41 @@ flowchart TD
 
 We protect synchronous inter-service calls (like Event Service $\rightarrow$ User Service) using `opossum`. If User Service goes down or lags, the circuit trips OPEN, returning an immediate fallback response without exhausting connection pools.
 
+### Architectural Rules & Invariants:
+- **Wrap Retry Client**: The circuit breaker executes requests through the `retryClient`. Transient errors are retried up to 3 times internally; if all retries fail, it counts as a single failure toward the breaker's error threshold.
+- **Minimum Volume Threshold (`volumeThreshold: 5`)**: The circuit requires at least 5 requests within the 10-second rolling window (`rollingCountTimeout: 10000`) before evaluating the 50% failure rate threshold (`errorThresholdPercentage: 50`). This prevents 1 or 2 isolated failures from prematurely opening the circuit before a statistically significant sample is reached.
+- **Probe HALF-OPEN State**: When OPEN, the breaker waits for `resetTimeout: 10000` (10 seconds) before sending a trial probe in the HALF-OPEN state. A successful probe recovers the circuit back to CLOSED; a failed probe re-trips the circuit back to OPEN.
+- **Typed Fallbacks**: Breaker fallbacks return shapes matching caller expectations (for example, `{ status: 'unavailable', valid: false }` for `UserValidationResult`), avoiding unhandled crashes in callers.
+- **Terminal Error Filtering**: 4xx client errors (400, 401, 403, 404, 422) are domain responses, not downstream outages, and are filtered by `errorFilter` so they do not count toward circuit breaker failure rates.
+
 ```typescript
 import CircuitBreaker from 'opossum';
-import axios, { AxiosRequestConfig, AxiosResponse } from 'axios';
-import { Gauge } from 'prom-client';
+import { AxiosInstance, AxiosRequestConfig, AxiosResponse } from 'axios';
+import { Gauge, register as defaultRegistry } from 'prom-client';
+import { createRetryClient } from './http-retry';
 
 // Prometheus gauge for circuit breaker state (0 = CLOSED, 1 = HALF-OPEN, 2 = OPEN)
-export const circuitBreakerStateGauge = new Gauge({
-  name: 'circuit_breaker_state',
-  help: 'State of the circuit breaker: 0=CLOSED, 1=HALF_OPEN, 2=OPEN',
-  labelNames: ['service', 'operation']
-});
+export const circuitBreakerStateGauge =
+  (defaultRegistry.getSingleMetric('circuit_breaker_state') as Gauge<string>) ||
+  new Gauge({
+    name: 'circuit_breaker_state',
+    help: 'State of the circuit breaker: 0=CLOSED, 1=HALF_OPEN, 2=OPEN',
+    labelNames: ['service', 'operation'],
+  });
 
 export interface BreakerConfig {
   serviceName: string;
   operationName: string;
-  timeout?: number;            // Time to wait before timing out (ms)
-  errorThresholdPercentage?: number; // % failures before opening
-  resetTimeout?: number;        // Time to wait before attempting half-open (ms)
-}
-
-export class ResilientHttpClient {
-  private breaker: CircuitBreaker;
-  private serviceName: string;
-  private operationName: string;
-
-  constructor(config: BreakerConfig, fallbackFn?: (...args: any[]) => any) {
-    this.serviceName = config.serviceName;
-    this.operationName = config.operationName;
-
-    const options: CircuitBreaker.Options = {
-      timeout: config.timeout || 3000,
-      errorThresholdPercentage: config.errorThresholdPercentage || 50,
-      resetTimeout: config.resetTimeout || 10000,
-      rollingCountTimeout: 10000,
-      volumeThreshold: 5 // Min requests before evaluating thresholds
-    };
-
-    // The action executed through the breaker
-    const callHttp = async (reqConfig: AxiosRequestConfig): Promise<AxiosResponse> => {
-      return axios(reqConfig);
-    };
-
-    this.breaker = new CircuitBreaker(callHttp, options);
-
-    if (fallbackFn) {
-      this.breaker.fallback(fallbackFn);
-    }
-
-    this.registerMetrics();
-  }
-
-  private registerMetrics() {
-    this.breaker.on('close', () => {
-      circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 0);
-      console.log(`[CircuitBreaker] ${this.serviceName}:${this.operationName} CLOSED (Healthy)`);
-    });
-
-    this.breaker.on('halfOpen', () => {
-      circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 1);
-      console.warn(`[CircuitBreaker] ${this.serviceName}:${this.operationName} HALF-OPEN (Testing)`);
-    });
-
-    this.breaker.on('open', () => {
-      circuitBreakerStateGauge.set({ service: this.serviceName, operation: this.operationName }, 2);
-      console.error(`[CircuitBreaker] ${this.serviceName}:${this.operationName} OPEN (Degraded)`);
-    });
-  }
-
-  public async request<T = any>(config: AxiosRequestConfig): Promise<T> {
-    const res = await this.breaker.fire(config);
-    return res.data;
-  }
-
-  public getStatus() {
-    return {
-      state: this.breaker.opened ? 'OPEN' : this.breaker.halfOpen ? 'HALF_OPEN' : 'CLOSED',
-      stats: this.breaker.stats
-    };
-  }
+  timeout?: number; // Total timeout for the operation (ms), default 5000ms
+  errorThresholdPercentage?: number; // % failures before opening, default 50% per NFR-REL-001
+  resetTimeout?: number; // Time before attempting half-open probe (ms), default 10000ms per NFR-REL-001
+  rollingCountTimeout?: number; // Window for evaluating error rate (ms), default 10000ms
+  volumeThreshold?: number; // Minimum requests in rolling window before threshold evaluation (default: 5)
+  retryClient?: AxiosInstance; // Custom retry client; defaults to createRetryClient()
+  baseURL?: string;
+  allowUnsafeWriteRetries?: boolean;
+  errorFilter?: (error: unknown) => boolean;
+  fallback?: FallbackFunction;
 }
 ```
 
@@ -140,27 +96,49 @@ export class ResilientHttpClient {
 
 ## 2. Retry with Exponential Backoff (`shared/utils/http-retry.ts`)
 
-```typescript
-import axios, { AxiosInstance } from 'axios';
-import axiosRetry, { isNetworkOrIdempotentRequestError } from 'axios-retry';
+Graceful recovery from transient network errors via `axios-retry`.
 
-export function createRetryClient(baseURL: string, timeout = 3000): AxiosInstance {
-  const client = axios.create({ baseURL, timeout });
+### Safety & Idempotency Rules:
+- **Unsafe Writes (POST / PATCH)**: Unsafe writes without an explicit `Idempotency-Key` or `X-Idempotency-Key` header MUST NOT be retried, even on network errors or 503 Service Unavailable.
+- **503 Handling Respects Method Safety**: 503 is retried for safe/idempotent methods (`GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`) or protected writes carrying an idempotency key, but never for unprotected mutations.
+- **Bounded Exponential Backoff with Jitter**:
+  - Attempt 1: 400ms + jitter (up to 100ms)
+  - Attempt 2: 800ms + jitter (up to 100ms)
+  - Attempt 3: 1600ms + jitter (up to 100ms)
+- **Terminal Client Errors**: 4xx errors (400, 401, 403, 404, 409, 422) and 501 Not Implemented are rejected immediately without retrying.
+
+```typescript
+import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
+import axiosRetry from 'axios-retry';
+
+export function createRetryClient(options: RetryClientOptions = {}): AxiosInstance {
+  const {
+    baseURL,
+    timeout = 3000,
+    retries = 3,
+    headers = {},
+    allowUnsafeWriteRetries = false,
+    onRetry,
+  } = options;
+
+  const client = axios.create({ baseURL, timeout, headers });
 
   axiosRetry(client, {
-    retries: 3,
+    retries,
     retryDelay: (retryCount) => {
-      const delay = Math.pow(2, retryCount) * 200; // 400ms, 800ms, 1600ms
+      // 400ms, 800ms, 1600ms backoff schedule
+      const delay = Math.pow(2, retryCount) * 200;
       const jitter = Math.random() * 100;
       return delay + jitter;
     },
-    retryCondition: (error) => {
-      // Retry network errors and idempotent 5xx errors (GET, PUT, DELETE)
-      return isNetworkOrIdempotentRequestError(error) || error.response?.status === 503;
+    retryCondition: (error: AxiosError) => {
+      return isEligibleForRetry(error, allowUnsafeWriteRetries);
     },
     onRetry: (retryCount, error, requestConfig) => {
-      console.warn(`[HTTP Retry] Attempt ${retryCount} for ${requestConfig.url}: ${error.message}`);
-    }
+      if (onRetry) {
+        onRetry(retryCount, error, requestConfig);
+      }
+    },
   });
 
   return client;
