@@ -210,6 +210,17 @@ describe('API Gateway Integration Tests', () => {
       expect(res.body.success).toBe(false);
       expect(res.body.message).toBe('Invalid or expired token');
     });
+
+    it('should reject protected /api/notifications when token is missing with 401', async () => {
+      const res = await dispatchRequest({
+        method: 'GET',
+        url: '/api/notifications',
+      });
+
+      expect(res.statusCode).toBe(401);
+      expect(res.body.success).toBe(false);
+      expect(res.body.message).toBe('Access token required');
+    });
   });
 
   describe('Upstream Failure Handling (502 Bad Gateway)', () => {

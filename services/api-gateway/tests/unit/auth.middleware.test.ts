@@ -53,6 +53,8 @@ describe('gatewayAuthMiddleware', () => {
       ['/api/events/nearby', 'GET'],
       ['/api/events/123e4567-e89b-12d3-a456-426614174000', 'GET'],
       ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps', 'GET'],
+      ['/api/notifications/api-docs', 'GET'],
+      ['/api/notifications/api-docs.json', 'GET'],
       ['/health', 'GET'],
       ['/api-docs', 'GET'],
       ['/api-docs.json', 'GET'],

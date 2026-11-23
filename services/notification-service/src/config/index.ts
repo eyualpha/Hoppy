@@ -17,6 +17,7 @@ export interface AppConfig {
   mongoUri: string;
   rabbitUrl: string;
   eventServiceUrl: string;
+  jwtAccessSecret: string;
   smtp: SmtpConfig;
 }
 
@@ -26,6 +27,8 @@ export const config: AppConfig = {
   mongoUri: process.env.MONGODB_URI || 'mongodb://localhost:27017/hoppy_notifications',
   rabbitUrl: process.env.RABBITMQ_URL || 'amqp://localhost:5672',
   eventServiceUrl: process.env.EVENT_SERVICE_URL || 'http://localhost:4003',
+  jwtAccessSecret:
+    process.env.JWT_ACCESS_SECRET || 'your-super-secret-access-key-change-in-production',
   smtp: {
     host: process.env.SMTP_HOST || 'smtp.ethereal.email',
     port: parseInt(process.env.SMTP_PORT || '587', 10),
