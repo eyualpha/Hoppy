@@ -7,4 +7,7 @@ docker-data
 services/event-service/src/generated
 .idea
 .vscode
+.pytest_cache
+.ruff_cache
+__pycache__
 
