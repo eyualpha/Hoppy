@@ -1,20 +1,18 @@
 import http from 'http';
 
 import cors from 'cors';
-import dotenv from 'dotenv';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
 import mongoose from 'mongoose';
 
+import { config } from './config';
 import { NotificationConsumer } from './consumers/notification.consumer';
 import { Notification } from './models/Notification';
 
-dotenv.config();
-
 const app = express();
-const port = parseInt(process.env.PORT || '4004', 10);
-const mongoUri = process.env.MONGODB_URI || 'mongodb://localhost:27017/hoppy_notifications';
-const rabbitUrl = process.env.RABBITMQ_URL || 'amqp://localhost:5672';
+const port = config.port;
+const mongoUri = config.mongoUri;
+const rabbitUrl = config.rabbitUrl;
 
 app.use(helmet());
 app.use(cors());

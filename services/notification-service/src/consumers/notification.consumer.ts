@@ -1,6 +1,8 @@
 import { ConsumerLogger, RabbitMQConsumer, RabbitMQConsumerOptions } from '@hoppy/shared';
 import { ConsumeMessage } from 'amqplib';
 
+import { EmailChannel } from '../channels/email.channel';
+import { EventApiClient, IEventApiClient } from '../clients/event-api.client';
 import { Notification } from '../models/Notification';
 
 export interface NotificationConsumerConfig {
@@ -13,6 +15,8 @@ export interface NotificationConsumerConfig {
   retryDelayMs?: number;
   prefetch?: number;
   logger?: ConsumerLogger;
+  emailChannel?: EmailChannel;
+  eventApiClient?: IEventApiClient;
 }
 
 const defaultLogger: ConsumerLogger = {
@@ -27,12 +31,16 @@ const defaultLogger: ConsumerLogger = {
 export class NotificationConsumer {
   private consumer: RabbitMQConsumer;
   private readonly logger: ConsumerLogger;
+  private readonly emailChannel: EmailChannel;
+  private readonly eventApiClient: IEventApiClient;
 
   // Hook for simulating errors in unit/chaos tests
   private failureHook?: (routingKey: string, payload: unknown, retryCount: number) => Promise<void>;
 
   constructor(config?: NotificationConsumerConfig) {
     this.logger = config?.logger || defaultLogger;
+    this.emailChannel = config?.emailChannel ?? new EmailChannel();
+    this.eventApiClient = config?.eventApiClient ?? new EventApiClient();
 
     const options: RabbitMQConsumerOptions = {
       queueName: config?.queueName || 'notification_events_q',
@@ -52,6 +60,14 @@ export class NotificationConsumer {
 
   get underlyingConsumer(): RabbitMQConsumer {
     return this.consumer;
+  }
+
+  get underlyingEmailChannel(): EmailChannel {
+    return this.emailChannel;
+  }
+
+  get underlyingEventApiClient(): IEventApiClient {
+    return this.eventApiClient;
   }
 
   setFailureHook(
@@ -103,68 +119,147 @@ export class NotificationConsumer {
       const organizerId = (data.organizerId || 'unknown_organizer') as string;
       const reason = (data.reason || 'None provided') as string;
 
-      // Idempotency: Prevent duplicate notifications upon message redelivery
-      const existing = await Notification.findOne({
+      // Recipient discovery: Resolve active RSVP holders via agreed event contract or service API
+      let activeAttendees: Array<{ userId: string; status: string }> = [];
+
+      if (Array.isArray(data.attendees) && data.attendees.length > 0) {
+        // Enriched domain event contract provides attendees directly
+        activeAttendees = (data.attendees as Array<{ userId: string; status: string }>).filter(
+          (a) => a.status === 'GOING' || a.status === 'MAYBE',
+        );
+      } else {
+        // Query Event Service REST API (never another service's database directly)
+        try {
+          const apiAttendees = await this.eventApiClient.getActiveRsvps(eventId);
+          activeAttendees = apiAttendees;
+        } catch (apiError) {
+          this.logger.error(
+            `Failed to query active RSVPs from Event Service API for event ${eventId}: ${(apiError as Error).message}`,
+            { eventId },
+          );
+          throw apiError; // Bubble up to trigger bounded retry & DLQ
+        }
+      }
+
+      // Notify active RSVP holders (REQ-NOTIF-001)
+      for (const attendee of activeAttendees) {
+        const existingAttendeeNotif = await Notification.findOne({
+          userId: attendee.userId,
+          type: 'EVENT_CANCELLED',
+          'metadata.eventId': eventId,
+        });
+
+        if (!existingAttendeeNotif) {
+          await Notification.create({
+            userId: attendee.userId,
+            type: 'EVENT_CANCELLED',
+            title: 'Event Cancelled',
+            message: `The event you RSVP'd to was marked as cancelled. Reason: ${reason}`,
+            metadata: {
+              eventId,
+              reason,
+              rsvpStatus: attendee.status,
+              role: 'attendee',
+            },
+          });
+
+          this.logger.info(
+            `Persisted EVENT_CANCELLED notification for attendee ${attendee.userId}`,
+            {
+              eventId,
+              userId: attendee.userId,
+            },
+          );
+        }
+      }
+
+      // Organizer notification (Phase 3 sample compatibility & confirmation)
+      const existingOrganizerNotif = await Notification.findOne({
         userId: organizerId,
         type: 'EVENT_CANCELLED',
         'metadata.eventId': eventId,
       });
 
-      if (existing) {
-        this.logger.info(
-          `Notification already created for cancelled event ${eventId}. Skipping duplicate.`,
-          {
-            eventId,
-            userId: organizerId,
-          },
-        );
-        return;
+      if (!existingOrganizerNotif) {
+        await Notification.create({
+          userId: organizerId,
+          type: 'EVENT_CANCELLED',
+          title: 'Event Cancelled',
+          message: `Your event was marked as cancelled. Reason: ${reason}`,
+          metadata: { eventId, reason },
+        });
+
+        this.logger.info(`Persisted EVENT_CANCELLED notification for organizer ${organizerId}`, {
+          eventId,
+          userId: organizerId,
+        });
       }
-
-      await Notification.create({
-        userId: organizerId,
-        type: 'EVENT_CANCELLED',
-        title: 'Event Cancelled',
-        message: `Your event was marked as cancelled. Reason: ${reason}`,
-        metadata: { eventId, reason },
-      });
-
-      this.logger.info(`Persisted EVENT_CANCELLED notification for user ${organizerId}`, {
-        eventId,
-      });
     } else if (routingKey === 'user.registered') {
       const userId = (data.userId || 'unknown_user') as string;
+      const username = (data.username || 'Friend') as string;
+      const email = (data.email || '') as string;
       const interests = Array.isArray(data.interests) ? (data.interests as string[]) : [];
 
-      // Idempotency: Prevent duplicate welcome notifications on redeliveries
-      const existing = await Notification.findOne({
+      // Idempotency: In-app notification creation
+      let notif = await Notification.findOne({
         userId,
         type: 'WELCOME',
       });
 
-      if (existing) {
-        this.logger.info(
-          `Welcome notification already exists for user ${userId}. Skipping duplicate.`,
-          {
-            userId,
-          },
-        );
-        return;
+      if (!notif) {
+        const interestText = interests.length > 0 ? interests.join(', ') : 'trending hobbies';
+
+        notif = await Notification.create({
+          userId,
+          type: 'WELCOME',
+          title: 'Welcome to Hoppy! 🐇',
+          message: `Explore hobbies matching your interests: ${interestText}`,
+          metadata: { userId },
+        });
+
+        this.logger.info(`Persisted WELCOME in-app notification for user ${userId}`, { userId });
       }
 
-      const interestText = interests.length > 0 ? interests.join(', ') : 'trending hobbies';
+      // Transactional email dispatch with bounded retry/DLQ error propagation
+      if (email) {
+        const emailAlreadySent = Boolean(
+          notif.metadata && (notif.metadata as Record<string, unknown>).emailSent,
+        );
 
-      await Notification.create({
-        userId,
-        type: 'WELCOME',
-        title: 'Welcome to Hoppy! 🐇',
-        message: `Explore hobbies matching your interests: ${interestText}`,
-        metadata: { userId },
-      });
+        if (!emailAlreadySent) {
+          try {
+            await this.emailChannel.sendWelcomeEmail({
+              username,
+              email,
+              interests,
+            });
 
-      this.logger.info(`Persisted WELCOME notification for user ${userId}`, { userId });
+            await Notification.updateOne(
+              { _id: notif._id },
+              { $set: { 'metadata.emailSent': true, 'metadata.email': email } },
+            );
+
+            this.logger.info(`Dispatched welcome HTML email to ${email} for user ${userId}`, {
+              userId,
+              email,
+            });
+          } catch (emailError) {
+            this.logger.error(
+              `Failed to send welcome email to ${email} for user ${userId}: ${(emailError as Error).message}`,
+              { userId, email },
+            );
+            // Re-throw to trigger bounded consumer retry with backoff and eventual DLQ
+            throw emailError;
+          }
+        } else {
+          this.logger.info(
+            `Welcome email already dispatched for user ${userId}. Skipping duplicate email.`,
+            { userId, email },
+          );
+        }
+      }
     } else {
-      this.logger.info(`Unhandled notification event routing key: ${routingKey}. Acknowledged.`, {
+      this.logger.info(`Acknowledged notification event with routing key: ${routingKey}.`, {
         routingKey,
       });
     }

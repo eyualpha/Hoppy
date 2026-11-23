@@ -457,10 +457,34 @@ export class EventRepository {
         where: { id },
         data: { status: 'CANCELLED' },
       });
+
+      let attendees:
+        Array<{ userId: string; status: 'GOING' | 'MAYBE' | 'NOT_GOING' }> | undefined = undefined;
+
+      try {
+        if (tx.rsvp && typeof tx.rsvp.findMany === 'function') {
+          const rsvps = await tx.rsvp.findMany({
+            where: {
+              eventId: id,
+              status: { in: [RsvpStatus.GOING, RsvpStatus.MAYBE] },
+            },
+          });
+          if (Array.isArray(rsvps)) {
+            attendees = rsvps.map((r) => ({
+              userId: r.userId,
+              status: r.status as 'GOING' | 'MAYBE' | 'NOT_GOING',
+            }));
+          }
+        }
+      } catch {
+        // Fallback for mocked test environments where tx.rsvp is not defined
+      }
+
       const domainEvent = createDomainEvent(DomainEvents.EVENT_CANCELLED, {
         eventId: event.id,
         organizerId: event.organizerId,
         reason,
+        ...(attendees ? { attendees } : {}),
       });
       await this.createOutboxEvent(tx, domainEvent);
       return event;
