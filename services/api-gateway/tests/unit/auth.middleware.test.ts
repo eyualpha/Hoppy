@@ -55,6 +55,11 @@ describe('gatewayAuthMiddleware', () => {
       ['/api/events/123e4567-e89b-12d3-a456-426614174000/rsvps', 'GET'],
       ['/api/notifications/api-docs', 'GET'],
       ['/api/notifications/api-docs.json', 'GET'],
+      ['/api/reviews/api-docs', 'GET'],
+      ['/api/reviews/api-docs.json', 'GET'],
+      ['/api/reviews', 'GET'],
+      ['/api/reviews/stats', 'GET'],
+      ['/api/reviews/123e4567-e89b-12d3-a456-426614174000/stats', 'GET'],
       ['/health', 'GET'],
       ['/api-docs', 'GET'],
       ['/api-docs.json', 'GET'],
@@ -94,6 +99,22 @@ describe('gatewayAuthMiddleware', () => {
 
   describe('Protected paths authentication', () => {
     it('should reject request when Authorization header is missing', () => {
+      mockReq.headers = {};
+
+      runMiddleware();
+
+      expect(mockRes.status).toHaveBeenCalledWith(401);
+      expect(mockRes.json).toHaveBeenCalledWith({
+        success: false,
+        message: 'Access token required',
+      });
+      expect(nextFn).not.toHaveBeenCalled();
+    });
+
+    it('should reject review submission POST /api/reviews when unauthenticated', () => {
+      mockReq.path = '/api/reviews';
+      mockReq.url = '/api/reviews';
+      mockReq.method = 'POST';
       mockReq.headers = {};
 
       runMiddleware();
