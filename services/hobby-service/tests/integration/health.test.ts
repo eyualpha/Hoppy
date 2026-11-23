@@ -30,4 +30,12 @@ describe('Hobby Service Health Probes (SRS NFR-OBS-002)', () => {
     expect(res.body.service).toBe('hobby-service');
     expect(res.body.checks).toBeDefined();
   });
+
+  it('GET /metrics returns 200 with Prometheus metrics and circuit breaker gauge', async () => {
+    const res = await request(app).get('/metrics');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toContain('text/plain');
+    expect(res.text).toContain('circuit_breaker_state');
+    expect(res.text).toContain('service="hobby-service"');
+  });
 });

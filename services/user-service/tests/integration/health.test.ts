@@ -118,4 +118,11 @@ describe('Health and Application Foundation', () => {
     expect(res.body).toHaveProperty('openapi', '3.0.3');
     expect(res.body.info).toHaveProperty('title', 'Hoppy User Service API');
   });
+
+  it('GET /metrics should expose Prometheus metrics in text format', async () => {
+    const res = await dispatchRequest({ method: 'GET', url: '/metrics' });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toContain('text/plain');
+  });
 });

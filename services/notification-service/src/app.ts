@@ -1,4 +1,9 @@
-import { checkMongoose, createHealthRouter } from '@hoppy/shared';
+import {
+  checkMongoose,
+  createHealthRouter,
+  createMetricsMiddleware,
+  createMetricsRouter,
+} from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -16,6 +21,10 @@ const app = express();
 app.use(helmet());
 app.use(cors());
 app.use(express.json());
+
+// ── Observability & Metrics ──
+app.use(createMetricsMiddleware('notification-service'));
+app.use(createMetricsRouter());
 
 if (process.env.NODE_ENV !== 'test') {
   app.use(morgan('combined'));

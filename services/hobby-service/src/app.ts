@@ -1,4 +1,9 @@
-import { checkMongoose, createHealthRouter } from '@hoppy/shared';
+import {
+  checkMongoose,
+  createHealthRouter,
+  createMetricsMiddleware,
+  createMetricsRouter,
+} from '@hoppy/shared';
 import cors from 'cors';
 import express, { Request, Response } from 'express';
 import helmet from 'helmet';
@@ -26,6 +31,10 @@ app.use(
   }),
 );
 app.use(express.json({ limit: '1mb' }));
+
+// Observability & Metrics
+app.use(createMetricsMiddleware('hobby-service'));
+app.use(createMetricsRouter());
 
 // Swagger OpenAPI documentation
 app.use(['/api-docs', '/api/hobbies/api-docs'], swaggerUi.serve, swaggerUi.setup(swaggerSpec));
