@@ -2,6 +2,7 @@ import { FilterQuery, Types } from 'mongoose';
 
 import { Category } from '../models/Category';
 import { Hobby, IHobby } from '../models/Hobby';
+import { ProcessedReviewEvent } from '../models/ProcessedReviewEvent';
 import {
   HobbyCreateInput,
   HobbyListQuery,
@@ -105,6 +106,52 @@ export class HobbyService {
     if (!hobby) {
       throw new AppError('Hobby not found', 404, 'HOBBY_NOT_FOUND');
     }
+  }
+
+  async applyReviewPopularity(params: {
+    eventId: string;
+    targetId: string;
+    rating: number;
+    eventTimestamp: Date;
+  }): Promise<{ updated: boolean; hobby: IHobby | null; reason?: string; increment?: number }> {
+    const { eventId, targetId, rating, eventTimestamp } = params;
+
+    // 1. Idempotency: verify this eventId has not already been processed
+    const alreadyProcessed = await ProcessedReviewEvent.findOne({ eventId });
+    if (alreadyProcessed) {
+      return { updated: false, hobby: null, reason: 'DUPLICATE_EVENT' };
+    }
+
+    // 2. Find matching hobby by ID (ObjectId) or slug
+    const isObjectId = /^[0-9a-f]{24}$/i.test(targetId);
+    const query: FilterQuery<IHobby> = isObjectId
+      ? { $or: [{ _id: targetId }, { slug: targetId }], isDeleted: false }
+      : { slug: targetId, isDeleted: false };
+
+    const hobby = await Hobby.findOne(query);
+    if (!hobby) {
+      return { updated: false, hobby: null, reason: 'TARGET_NOT_FOUND' };
+    }
+
+    // 3. Phase guide rating-times-two rule: popularity = popularity + (rating * 2)
+    const popularityIncrement = rating * 2;
+
+    const updatedHobby = await Hobby.findByIdAndUpdate(
+      hobby._id,
+      { $inc: { popularity: popularityIncrement } },
+      { new: true },
+    );
+
+    // Record processed review event for idempotency
+    await ProcessedReviewEvent.create({
+      eventId,
+      targetId: hobby._id.toString(),
+      rating,
+      popularityIncrement,
+      eventTimestamp,
+    });
+
+    return { updated: true, hobby: updatedHobby, increment: popularityIncrement };
   }
 
   private assertObjectId(id: string): void {

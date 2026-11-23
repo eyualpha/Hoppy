@@ -3,10 +3,22 @@ import mongoose from 'mongoose';
 import app from './app';
 import { config } from './config';
 import { logger } from './config/logger';
+import { HobbyReviewConsumer } from './consumers/review.consumer';
+
+const hobbyReviewConsumer = new HobbyReviewConsumer();
 
 async function start(): Promise<void> {
   await mongoose.connect(config.mongoUri);
   logger.info('Connected to MongoDB');
+
+  try {
+    await hobbyReviewConsumer.connect(config.rabbitmqUrl);
+    logger.info('Connected to RabbitMQ for Hobby Service');
+  } catch (rabbitError) {
+    logger.warn('Initial RabbitMQ review consumer connection failed; will retry', {
+      error: rabbitError instanceof Error ? rabbitError.message : String(rabbitError),
+    });
+  }
 
   const server = app.listen(config.port, () => {
     logger.info('Hobby Service running', { port: config.port });
@@ -15,21 +27,29 @@ async function start(): Promise<void> {
   const shutdown = (signal: string) => {
     logger.info(`Received ${signal}; shutting down`);
     server.close((serverError) => {
-      mongoose.disconnect().then(
-        () => {
-          if (serverError) {
-            logger.error('HTTP server shutdown failed', { error: serverError.message });
-            process.exitCode = 1;
-          }
-          logger.info('Hobby Service shut down');
-        },
-        (databaseError: unknown) => {
-          logger.error('MongoDB disconnect failed', {
-            error: databaseError instanceof Error ? databaseError.message : String(databaseError),
-          });
-          process.exitCode = 1;
-        },
-      );
+      hobbyReviewConsumer
+        .close()
+        .catch((consumerError) =>
+          logger.warn('Error closing HobbyReviewConsumer', { error: consumerError }),
+        )
+        .finally(() => {
+          mongoose.disconnect().then(
+            () => {
+              if (serverError) {
+                logger.error('HTTP server shutdown failed', { error: serverError.message });
+                process.exitCode = 1;
+              }
+              logger.info('Hobby Service shut down');
+            },
+            (databaseError: unknown) => {
+              logger.error('MongoDB disconnect failed', {
+                error:
+                  databaseError instanceof Error ? databaseError.message : String(databaseError),
+              });
+              process.exitCode = 1;
+            },
+          );
+        });
     });
   };
 
@@ -46,4 +66,5 @@ if (process.env.NODE_ENV !== 'test') {
   });
 }
 
-export { default } from './app';
+export { app, hobbyReviewConsumer };
+export default app;

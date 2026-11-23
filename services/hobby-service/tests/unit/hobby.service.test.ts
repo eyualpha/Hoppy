@@ -1,5 +1,6 @@
 import { Category } from '../../src/models/Category';
 import { Hobby } from '../../src/models/Hobby';
+import { ProcessedReviewEvent } from '../../src/models/ProcessedReviewEvent';
 import { AppError } from '../../src/services/app-error';
 import { HobbyService } from '../../src/services/hobby.service';
 import { HobbyListQuery } from '../../src/validators/catalog.validator';
@@ -14,6 +15,13 @@ jest.mock('../../src/models/Hobby', () => ({
     find: jest.fn(),
     findOne: jest.fn(),
     findOneAndUpdate: jest.fn(),
+    findByIdAndUpdate: jest.fn(),
+  },
+}));
+jest.mock('../../src/models/ProcessedReviewEvent', () => ({
+  ProcessedReviewEvent: {
+    findOne: jest.fn(),
+    create: jest.fn(),
   },
 }));
 
@@ -169,5 +177,81 @@ describe('HobbyService', () => {
       }),
     ).rejects.toMatchObject({ code: 'INVALID_CATEGORY' });
     expect(Hobby.create).not.toHaveBeenCalled();
+  });
+
+  describe('applyReviewPopularity', () => {
+    const eventId = '123e4567-e89b-12d3-a456-426614174000';
+    const targetHobbyId = '507f1f77bcf86cd799439011';
+
+    it('increments popularity using rating-times-two rule and records processed event', async () => {
+      (ProcessedReviewEvent.findOne as jest.Mock).mockResolvedValue(null);
+      (Hobby.findOne as jest.Mock).mockResolvedValue({
+        _id: targetHobbyId,
+        name: 'Bouldering',
+        popularity: 50,
+      });
+      (Hobby.findByIdAndUpdate as jest.Mock).mockResolvedValue({
+        _id: targetHobbyId,
+        popularity: 60,
+      });
+
+      // Rating = 5 -> Increment = 10 (rating * 2)
+      const result = await service.applyReviewPopularity({
+        eventId,
+        targetId: targetHobbyId,
+        rating: 5,
+        eventTimestamp: new Date(),
+      });
+
+      expect(result.updated).toBe(true);
+      expect(result.increment).toBe(10);
+      expect(Hobby.findByIdAndUpdate).toHaveBeenCalledWith(
+        targetHobbyId,
+        { $inc: { popularity: 10 } },
+        { new: true },
+      );
+      expect(ProcessedReviewEvent.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          eventId,
+          targetId: targetHobbyId,
+          rating: 5,
+          popularityIncrement: 10,
+        }),
+      );
+    });
+
+    it('prevents double-counting when the review eventId was already processed', async () => {
+      (ProcessedReviewEvent.findOne as jest.Mock).mockResolvedValue({
+        eventId,
+        targetId: targetHobbyId,
+      });
+
+      const result = await service.applyReviewPopularity({
+        eventId,
+        targetId: targetHobbyId,
+        rating: 5,
+        eventTimestamp: new Date(),
+      });
+
+      expect(result.updated).toBe(false);
+      expect(result.reason).toBe('DUPLICATE_EVENT');
+      expect(Hobby.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
+
+    it('returns TARGET_NOT_FOUND when hobby does not exist', async () => {
+      (ProcessedReviewEvent.findOne as jest.Mock).mockResolvedValue(null);
+      (Hobby.findOne as jest.Mock).mockResolvedValue(null);
+
+      const result = await service.applyReviewPopularity({
+        eventId,
+        targetId: targetHobbyId,
+        rating: 3,
+        eventTimestamp: new Date(),
+      });
+
+      expect(result.updated).toBe(false);
+      expect(result.reason).toBe('TARGET_NOT_FOUND');
+      expect(Hobby.findByIdAndUpdate).not.toHaveBeenCalled();
+    });
   });
 });

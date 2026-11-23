@@ -72,3 +72,16 @@ model OutboxEvent {
   @@index([publishedAt, createdAt], map: "idx_event_outbox_pending")
   @@map("event_outbox")
 }
+
+model ProcessedReviewEvent {
+  eventId        String   @id @map("event_id") @db.Uuid
+  targetId       String   @map("target_id") @db.Uuid
+  rating         Int
+  aggregateAvg   Float    @map("aggregate_avg")
+  eventTimestamp DateTime @map("event_timestamp")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([targetId, eventTimestamp], map: "idx_processed_reviews_target_time")
+  @@map("processed_review_events")
+}
+
