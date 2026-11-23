@@ -80,6 +80,12 @@ app.get(
     if (req.headers['x-correlation-id']) {
       headers['x-correlation-id'] = req.headers['x-correlation-id'] as string;
     }
+    if (req.headers['x-request-id']) {
+      headers['x-request-id'] = req.headers['x-request-id'] as string;
+    }
+    if (req.headers['traceparent']) {
+      headers['traceparent'] = req.headers['traceparent'] as string;
+    }
     if (req.headers['x-user-id']) {
       headers['x-user-id'] = req.headers['x-user-id'] as string;
     }

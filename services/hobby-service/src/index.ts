@@ -1,9 +1,12 @@
+import './tracing';
+
 import mongoose from 'mongoose';
 
 import app from './app';
 import { config } from './config';
 import { logger } from './config/logger';
 import { HobbyReviewConsumer, setActiveHobbyConsumer } from './consumers/review.consumer';
+import { shutdownTracing } from './tracing';
 
 const hobbyReviewConsumer = new HobbyReviewConsumer();
 setActiveHobbyConsumer(hobbyReviewConsumer);
@@ -35,14 +38,16 @@ async function start(): Promise<void> {
         )
         .finally(() => {
           mongoose.disconnect().then(
-            () => {
+            async () => {
+              await shutdownTracing();
               if (serverError) {
                 logger.error('HTTP server shutdown failed', { error: serverError.message });
                 process.exitCode = 1;
               }
               logger.info('Hobby Service shut down');
             },
-            (databaseError: unknown) => {
+            async (databaseError: unknown) => {
+              await shutdownTracing();
               logger.error('MongoDB disconnect failed', {
                 error:
                   databaseError instanceof Error ? databaseError.message : String(databaseError),

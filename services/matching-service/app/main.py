@@ -4,12 +4,15 @@ import logging
 import os
 import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, Response, status
+from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
+from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import settings
 from app.consumers.event_worker import EventWorker
@@ -20,12 +23,21 @@ from app.models.schemas import (
 )
 from app.services.engine import MatchingEngine
 from app.services.hobby_client import HobbyClient
+from app.services.logging_config import (
+    clear_request_context,
+    set_request_context,
+    setup_logging,
+)
 from app.services.metrics import (
     CONTENT_TYPE_LATEST,
     PrometheusMetricsMiddleware,
     generate_latest,
 )
 from app.services.redis_store import RedisStore
+from app.services.tracing import init_tracing, shutdown_tracing
+
+setup_logging("matching-service")
+init_tracing("matching-service")
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +69,7 @@ async def lifespan(_: FastAPI):
     yield
     if event_worker:
         event_worker.stop()
+    shutdown_tracing()
 
 
 app = FastAPI(
@@ -66,7 +79,51 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+
+class RequestCorrelationMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        correlation_id = (
+            request.headers.get("x-correlation-id")
+            or request.headers.get("x-request-id")
+            or str(uuid.uuid4())
+        )
+        request_id = request.headers.get("x-request-id") or correlation_id
+
+        traceparent = request.headers.get("traceparent")
+        trace_id = ""
+        span_id = ""
+        if (
+            traceparent
+            and traceparent.startswith("00-")
+            and len(traceparent.split("-")) >= 4
+        ):
+            parts = traceparent.split("-")
+            trace_id = parts[1]
+            span_id = parts[2]
+        else:
+            trace_id = correlation_id.replace("-", "").ljust(32, "0")[:32]
+            span_id = str(uuid.uuid4()).replace("-", "")[:16]
+
+        set_request_context(
+            correlation_id=correlation_id,
+            request_id=request_id,
+            trace_id=trace_id,
+            span_id=span_id,
+        )
+
+        try:
+            response = await call_next(request)
+            response.headers["x-correlation-id"] = correlation_id
+            response.headers["x-request-id"] = request_id
+            return response
+        finally:
+            clear_request_context()
+
+
+app.add_middleware(RequestCorrelationMiddleware)
 app.add_middleware(PrometheusMetricsMiddleware, service_name="matching-service")
+
+FastAPIInstrumentor.instrument_app(app)
 
 
 @app.get("/metrics")

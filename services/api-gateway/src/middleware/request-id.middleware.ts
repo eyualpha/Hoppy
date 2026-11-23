@@ -1,3 +1,4 @@
+import { RequestContextData, requestContextStorage } from '@hoppy/shared';
 import { NextFunction, Request, Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -7,7 +8,8 @@ import { v4 as uuidv4 } from 'uuid';
  * 2. Propagates both headers downstream and echoes them on client response headers.
  * 3. Sanitizes untrusted identity headers (`x-user-id`) from external incoming requests
  *    to prevent identity spoofing attacks.
- * 4. Preserves W3C `traceparent` for distributed tracing observability.
+ * 4. Preserves or synthesizes W3C `traceparent` for distributed tracing observability.
+ * 5. Runs the request inside AsyncLocalStorage requestContextStorage.
  */
 export function requestIdMiddleware(req: Request, res: Response, next: NextFunction): void {
   // Extract or generate correlation ID
@@ -29,12 +31,31 @@ export function requestIdMiddleware(req: Request, res: Response, next: NextFunct
   delete req.headers['x-user-id'];
 
   // W3C traceparent propagation
-  if (!req.headers['traceparent']) {
+  let traceparent = req.headers['traceparent'] as string | undefined;
+  let traceId: string;
+  let spanId: string;
+
+  if (traceparent && traceparent.startsWith('00-') && traceparent.split('-').length >= 4) {
+    const parts = traceparent.split('-');
+    traceId = parts[1];
+    spanId = parts[2];
+  } else {
     // Generate standard W3C traceparent if not present
-    const traceId = correlationId.replace(/-/g, '');
-    const parentId = uuidv4().replace(/-/g, '').slice(0, 16);
-    req.headers['traceparent'] = `00-${traceId}-${parentId}-01`;
+    traceId = correlationId.replace(/-/g, '').padEnd(32, '0').slice(0, 32);
+    spanId = uuidv4().replace(/-/g, '').slice(0, 16);
+    traceparent = `00-${traceId}-${spanId}-01`;
+    req.headers['traceparent'] = traceparent;
   }
 
-  next();
+  const contextData: RequestContextData = {
+    correlationId,
+    requestId: correlationId,
+    traceId,
+    spanId,
+    traceparent,
+  };
+
+  requestContextStorage.run(contextData, () => {
+    next();
+  });
 }

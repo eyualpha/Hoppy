@@ -3,6 +3,7 @@ import { ConsumeMessage } from 'amqplib';
 
 import { EmailChannel } from '../channels/email.channel';
 import { EventApiClient, IEventApiClient } from '../clients/event-api.client';
+import { logger } from '../config/logger';
 import { Notification } from '../models/Notification';
 
 export interface NotificationConsumerConfig {
@@ -20,12 +21,9 @@ export interface NotificationConsumerConfig {
 }
 
 const defaultLogger: ConsumerLogger = {
-  // eslint-disable-next-line no-console
-  info: (msg, ctx) => console.log(`[NotificationConsumer] INFO: ${msg}`, ctx || ''),
-  // eslint-disable-next-line no-console
-  warn: (msg, ctx) => console.warn(`[NotificationConsumer] WARN: ${msg}`, ctx || ''),
-  // eslint-disable-next-line no-console
-  error: (msg, ctx) => console.error(`[NotificationConsumer] ERROR: ${msg}`, ctx || ''),
+  info: (msg, ctx) => logger.info(`[NotificationConsumer] ${msg}`, ctx),
+  warn: (msg, ctx) => logger.warn(`[NotificationConsumer] ${msg}`, ctx),
+  error: (msg, ctx) => logger.error(`[NotificationConsumer] ${msg}`, ctx),
 };
 
 export class NotificationConsumer {

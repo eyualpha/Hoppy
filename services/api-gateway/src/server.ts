@@ -1,7 +1,10 @@
+import './tracing';
+
 import app from './app';
 import { config } from './config';
 import { logger } from './config/logger';
 import { closeRedis } from './config/redis';
+import { shutdownTracing } from './tracing';
 import { handleGatewayShutdown } from './utils/shutdown';
 
 const server = app.listen(config.port, () => {
@@ -13,6 +16,7 @@ const shutdown = async (signal: string) => {
   await handleGatewayShutdown(signal, server, {
     closeRedis,
   });
+  await shutdownTracing();
 };
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));

@@ -1,4 +1,4 @@
-import { ResilientHttpClient } from '@hoppy/shared';
+import { getActiveTraceContext, getRequestContext, ResilientHttpClient } from '@hoppy/shared';
 import axios, { AxiosError, AxiosInstance } from 'axios';
 
 import { config } from '../config';
@@ -92,8 +92,20 @@ export class UserClientService {
     }
 
     try {
+      const reqCtx = getRequestContext();
+      const otelCtx = getActiveTraceContext();
+      const traceparent = otelCtx.traceparent || reqCtx?.traceparent;
+      const headers: Record<string, string> = {};
+      if (config.internalServiceKey) {
+        headers['x-internal-service-key'] = config.internalServiceKey;
+      }
+      if (traceparent) headers['traceparent'] = traceparent;
+      if (reqCtx?.correlationId) headers['x-correlation-id'] = reqCtx.correlationId;
+      if (reqCtx?.requestId) headers['x-request-id'] = reqCtx.requestId;
+
       const response = await this.client!.get(
         `/internal/users/${encodeURIComponent(userId)}/validate`,
+        { headers },
       );
       if (response.status === 200 && response.data?.valid === true) {
         return { status: 'valid', valid: true };

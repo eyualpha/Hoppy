@@ -8,6 +8,14 @@ from pika.adapters.blocking_connection import BlockingChannel
 from pika.spec import Basic, BasicProperties
 
 from app.config import settings
+from app.services.logging_config import (
+    clear_request_context,
+    correlation_id_var,
+    request_id_var,
+    set_request_context,
+    span_id_var,
+    trace_id_var,
+)
 from app.services.redis_store import RedisStore
 
 logger = logging.getLogger(__name__)
@@ -244,6 +252,12 @@ class EventWorker:
         """Send message to isolated retry queue with exponential backoff delay."""
         headers = dict(properties.headers or {}) if properties else {}
         headers["x-retry-count"] = new_retry_count
+        if "traceparent" not in headers and trace_id_var.get() and span_id_var.get():
+            headers["traceparent"] = f"00-{trace_id_var.get()}-{span_id_var.get()}-01"
+        if "x-correlation-id" not in headers and correlation_id_var.get():
+            headers["x-correlation-id"] = correlation_id_var.get()
+        if "x-request-id" not in headers and request_id_var.get():
+            headers["x-request-id"] = request_id_var.get()
         delay_ms = self.retry_delay_ms * (2 ** (new_retry_count - 1))
 
         props = BasicProperties(
@@ -283,6 +297,12 @@ class EventWorker:
         headers["x-original-queue"] = self.queue_name
         headers["x-original-exchange"] = self.exchange
         headers["x-original-routing-key"] = routing_key
+        if "traceparent" not in headers and trace_id_var.get() and span_id_var.get():
+            headers["traceparent"] = f"00-{trace_id_var.get()}-{span_id_var.get()}-01"
+        if "x-correlation-id" not in headers and correlation_id_var.get():
+            headers["x-correlation-id"] = correlation_id_var.get()
+        if "x-request-id" not in headers and request_id_var.get():
+            headers["x-request-id"] = request_id_var.get()
 
         props = BasicProperties(
             delivery_mode=2,
@@ -315,6 +335,10 @@ class EventWorker:
         headers = properties.headers or {} if properties else {}
         retry_count = int(headers.get("x-retry-count", 0))
 
+        traceparent = headers.get("traceparent")
+        corr_id = headers.get("x-correlation-id") or headers.get("x-request-id")
+        req_id = headers.get("x-request-id") or corr_id
+
         # 1. Parse JSON payload
         try:
             payload = json.loads(body.decode("utf-8"))
@@ -330,6 +354,33 @@ class EventWorker:
             )
             channel.basic_ack(delivery_tag=method.delivery_tag)
             return
+
+        if not corr_id and isinstance(payload, dict):
+            corr_id = payload.get("correlationId") or payload.get("eventId") or ""
+        if not req_id:
+            req_id = corr_id
+        if not traceparent and isinstance(payload, dict):
+            traceparent = payload.get("traceparent")
+
+        trace_id = ""
+        span_id = ""
+        if (
+            traceparent
+            and str(traceparent).startswith("00-")
+            and len(str(traceparent).split("-")) >= 4
+        ):
+            parts = str(traceparent).split("-")
+            trace_id = parts[1]
+            span_id = parts[2]
+        elif corr_id:
+            trace_id = str(corr_id).replace("-", "").ljust(32, "0")[:32]
+
+        set_request_context(
+            correlation_id=str(corr_id or ""),
+            request_id=str(req_id or ""),
+            trace_id=trace_id,
+            span_id=span_id,
+        )
 
         # 2. Process message
         try:
@@ -356,6 +407,8 @@ class EventWorker:
                     death_reason=str(exc),
                 )
             channel.basic_ack(delivery_tag=method.delivery_tag)
+        finally:
+            clear_request_context()
 
     def start_consuming(self) -> None:
         """Connect and begin consuming messages in a blocking loop."""

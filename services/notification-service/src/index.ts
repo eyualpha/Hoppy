@@ -1,9 +1,13 @@
+import './tracing';
+
 import http from 'http';
 
 import mongoose from 'mongoose';
 
 import app, { notificationConsumer } from './app';
 import { config } from './config';
+import { logger } from './config/logger';
+import { shutdownTracing } from './tracing';
 
 const port = config.port;
 const mongoUri = config.mongoUri;
@@ -14,26 +18,21 @@ const server = http.createServer(app);
 async function bootstrap(): Promise<void> {
   try {
     await mongoose.connect(mongoUri);
-    // eslint-disable-next-line no-console
-    console.log('[Notification-Service] Connected to MongoDB');
+    logger.info('Connected to MongoDB');
   } catch (mongoError) {
-    // eslint-disable-next-line no-console
-    console.warn('[Notification-Service] MongoDB connection warning:', mongoError);
+    logger.warn('MongoDB connection warning:', { error: mongoError });
   }
 
   try {
     await notificationConsumer.connect(rabbitUrl);
-    // eslint-disable-next-line no-console
-    console.log('[Notification-Service] RabbitMQ consumer connected and listening');
+    logger.info('RabbitMQ consumer connected and listening');
   } catch (rabbitError) {
-    // eslint-disable-next-line no-console
-    console.warn('[Notification-Service] RabbitMQ consumer connection warning:', rabbitError);
+    logger.warn('RabbitMQ consumer connection warning:', { error: rabbitError });
   }
 
   if (process.env.NODE_ENV !== 'test') {
     server.listen(port, () => {
-      // eslint-disable-next-line no-console
-      console.log(`[Notification-Service] Running on port ${port}`);
+      logger.info(`Running on port ${port}`);
     });
   }
 }
@@ -45,6 +44,7 @@ if (process.env.NODE_ENV !== 'test') {
 export async function shutdown(): Promise<void> {
   await notificationConsumer.close();
   await mongoose.disconnect();
+  await shutdownTracing();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
 

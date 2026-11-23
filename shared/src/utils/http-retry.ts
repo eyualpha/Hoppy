@@ -1,6 +1,10 @@
 import axios, { AxiosError, AxiosInstance, AxiosRequestConfig } from 'axios';
 import axiosRetry from 'axios-retry';
 
+import { createStructuredLogger } from './logger';
+
+const retryLogger = createStructuredLogger('http-retry');
+
 export interface RetryClientOptions {
   baseURL?: string;
   timeout?: number;
@@ -130,9 +134,14 @@ export function createRetryClient(options: RetryClientOptions = {}): AxiosInstan
       if (onRetry) {
         onRetry(retryCount, error, requestConfig);
       } else {
-        // eslint-disable-next-line no-console
-        console.warn(
+        retryLogger.warn(
           `[HTTP Retry] Attempt ${retryCount} for ${requestConfig.url}: ${error.message}`,
+          {
+            retryCount,
+            url: requestConfig.url,
+            method: requestConfig.method,
+            error: error.message,
+          },
         );
       }
     },
