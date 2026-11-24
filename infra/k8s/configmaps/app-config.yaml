@@ -1,0 +1,101 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hoppy-global-config
+  namespace: hoppy-prod
+  labels:
+    app.kubernetes.io/name: hoppy
+    app.kubernetes.io/part-of: hoppy-platform
+    app.kubernetes.io/component: configuration
+data:
+  # Environment & Node runtime
+  NODE_ENV: "production"
+  ENVIRONMENT: "production"
+
+  # Standard Service Ports
+  PORT_API_GATEWAY: "3000"
+  PORT_USER_SERVICE: "4001"
+  PORT_HOBBY_SERVICE: "4002"
+  PORT_EVENT_SERVICE: "4003"
+  PORT_NOTIFICATION_SERVICE: "4004"
+  PORT_MATCHING_SERVICE: "4005"
+  PORT_REVIEW_SERVICE: "4006"
+
+  # Internal Service Discovery URLs (ClusterIP DNS)
+  USER_SERVICE_URL: "http://user-service.hoppy-prod.svc.cluster.local:4001"
+  HOBBY_SERVICE_URL: "http://hobby-service.hoppy-prod.svc.cluster.local:4002"
+  EVENT_SERVICE_URL: "http://event-service.hoppy-prod.svc.cluster.local:4003"
+  NOTIFICATION_SERVICE_URL: "http://notification-service.hoppy-prod.svc.cluster.local:4004"
+  MATCHING_SERVICE_URL: "http://matching-service.hoppy-prod.svc.cluster.local:4005"
+  REVIEW_SERVICE_URL: "http://review-service.hoppy-prod.svc.cluster.local:4006"
+
+  # Resilient Inter-Service HTTP Client Configuration
+  USER_SERVICE_INTERNAL_URL: "http://user-service.hoppy-prod.svc.cluster.local:4001"
+  INTERNAL_HTTP_TIMEOUT_MS: "3000"
+
+  # Edge API Gateway Policies
+  CORS_ORIGIN: "*"
+  RATE_LIMIT_WINDOW_MS: "60000"
+  RATE_LIMIT_MAX: "100"
+  AUTH_RATE_LIMIT_WINDOW_MS: "60000"
+  AUTH_RATE_LIMIT_MAX: "20"
+
+  # Notification Email Defaults
+  SMTP_HOST: "smtp.ethereal.email"
+  SMTP_PORT: "587"
+  SMTP_SECURE: "false"
+  EMAIL_FROM: "notifications@hoppy.local"
+
+  # Database and Broker Hosts (Non-Sensitive)
+  POSTGRES_HOST: "postgres.hoppy-prod.svc.cluster.local"
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB_USERS: "hoppy_users"
+  POSTGRES_DB_EVENTS: "hoppy_events"
+  POSTGRES_MULTIPLE_DATABASES: "hoppy_events"
+
+  MONGO_HOST: "mongodb.hoppy-prod.svc.cluster.local"
+  MONGO_PORT: "27017"
+
+  RABBITMQ_HOST: "rabbitmq.hoppy-prod.svc.cluster.local"
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_MANAGEMENT_PORT: "15672"
+
+  REDIS_HOST: "redis.hoppy-prod.svc.cluster.local"
+  REDIS_PORT: "6379"
+
+  # Observability & Distributed Telemetry Settings
+  OTEL_ENABLED: "true"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger.hoppy-prod.svc.cluster.local:4318/v1/traces"
+  PROMETHEUS_METRICS_ENABLED: "true"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hoppy-postgres-init-script
+  namespace: hoppy-prod
+  labels:
+    app.kubernetes.io/name: postgres
+    app.kubernetes.io/part-of: hoppy-platform
+    app.kubernetes.io/component: database-init
+data:
+  init-multiple-databases.sh: |
+    #!/bin/bash
+    set -e
+
+    function create_user_and_database() {
+        local database=$1
+        echo "  [Postgres-Init] Creating database '$database' if not exists..."
+        psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" <<-EOSQL
+            SELECT 'CREATE DATABASE $database'
+            WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '$database')\gexec
+            GRANT ALL PRIVILEGES ON DATABASE $database TO $POSTGRES_USER;
+    EOSQL
+    }
+
+    if [ -n "$POSTGRES_MULTIPLE_DATABASES" ]; then
+        echo "  [Postgres-Init] Initializing multiple databases: $POSTGRES_MULTIPLE_DATABASES"
+        for db in $(echo $POSTGRES_MULTIPLE_DATABASES | tr ',' ' '); do
+            create_user_and_database "$db"
+        done
+        echo "  [Postgres-Init] Database initialization complete."
+    fi

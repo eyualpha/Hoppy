@@ -1,0 +1,40 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: event-service-migration
+  namespace: hoppy-prod
+  labels:
+    app.kubernetes.io/name: event-service-migration
+    app.kubernetes.io/component: db-migration
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        app: event-service-migration
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: prisma-migrate
+          image: ghcr.io/eyualpha/hoppy-event-service:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - npx
+            - prisma
+            - migrate
+            - deploy
+            - --schema=./services/event-service/prisma/schema.prisma
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: DATABASE_URL_EVENT_SERVICE
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"

@@ -44,6 +44,8 @@ dist/
 *.pem
 *.key
 *.cert
+infra/k8s/secrets/*.yaml
+!infra/k8s/secrets/*.template
 
 # Logs
 logs/
