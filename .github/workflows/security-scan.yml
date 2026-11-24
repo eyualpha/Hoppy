@@ -1,0 +1,143 @@
+name: Security & Vulnerability Scan
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run weekly security audit on Mondays at 04:00 UTC
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  # 1. Dependency & Secret Static Analysis
+  # ────────────────────────────────────────────────────────────────────────────
+  dependency-security-scan:
+    name: Dependency & Filesystem Scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Node.js Security Audit (npm audit)
+        run: |
+          echo "Running npm audit for production dependencies..."
+          npm audit --omit=dev --audit-level=critical || {
+            echo "::warning::Critical production vulnerabilities detected by npm audit."
+          }
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python Dependency Scan (Matching Service)
+        run: |
+          pip install --quiet pip-audit
+          pip-audit -r services/matching-service/requirements.txt || {
+            echo "::warning::Matching service dependencies contain reported vulnerabilities."
+          }
+
+      - name: Filesystem Trivy Scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          ignore-unfixed: true
+          format: 'sarif'
+          output: 'trivy-fs-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Filesystem SARIF to GitHub Security Tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-fs-results.sarif'
+          category: 'filesystem-scan'
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # 2. Container Image Vulnerability Scanning (All 7 Services)
+  # Covers Node.js and Python Production Multi-Stage Images
+  # ────────────────────────────────────────────────────────────────────────────
+  container-image-scan:
+    name: Container Scan (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - api-gateway
+          - user-service
+          - hobby-service
+          - event-service
+          - notification-service
+          - matching-service
+          - review-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build local container image for scanning
+        run: |
+          docker build \
+            -f services/${{ matrix.service }}/Dockerfile \
+            -t hoppy-${{ matrix.service }}:${{ github.sha }} \
+            .
+
+      - name: Scan Image for Vulnerabilities (SARIF Export)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: hoppy-${{ matrix.service }}:${{ github.sha }}
+          scan-type: 'image'
+          scanners: 'vuln'
+          format: 'sarif'
+          output: 'trivy-image-results-${{ matrix.service }}.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Container SARIF to GitHub Security Tab
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sarif_file: 'trivy-image-results-${{ matrix.service }}.sarif'
+          category: 'container-${{ matrix.service }}'
+
+      - name: Enforce Vulnerability Gate (Fail on Fixable CRITICAL)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: hoppy-${{ matrix.service }}:${{ github.sha }}
+          scan-type: 'image'
+          scanners: 'vuln'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL'

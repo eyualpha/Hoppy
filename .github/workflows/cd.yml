@@ -1,0 +1,140 @@
+name: Continuous Delivery & Deploy
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment target environment'
+        required: true
+        default: 'production'
+      dry_run:
+        description: 'Execute deployment in dry-run mode (no actual cluster modifications)'
+        type: boolean
+        required: false
+        default: false
+
+concurrency:
+  group: hoppy-cd-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  # ────────────────────────────────────────────────────────────────────────────
+  # 1. Quality & Security Gate Verification
+  # Validates that code meets standards before packaging release artifacts
+  # ────────────────────────────────────────────────────────────────────────────
+  release-gate:
+    name: Release Gate Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Kubernetes Manifests
+        run: |
+          pip install --quiet pyyaml
+          python3 ./scripts/validate-k8s-manifests.py
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # 2. Build, Tag with Immutable Commit SHA, and Publish to GHCR
+  # Builds all 7 services (Node.js and Python) and tags with git commit SHA
+  # ────────────────────────────────────────────────────────────────────────────
+  build-and-publish:
+    name: Publish Image (${{ matrix.service }})
+    needs: [release-gate]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - api-gateway
+          - user-service
+          - hobby-service
+          - event-service
+          - notification-service
+          - matching-service
+          - review-service
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push Docker image (Immutable SHA & latest)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./services/${{ matrix.service }}/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}:${{ github.sha }}
+            ${{ env.IMAGE_PREFIX }}-${{ matrix.service }}:latest
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.created=${{ steps.timestamp.outputs.created }}
+
+  # ────────────────────────────────────────────────────────────────────────────
+  # 3. Deploy Validated Release to Kubernetes (hoppy-prod)
+  # Deploys immutable SHA images, runs migrations, verifies rollout health,
+  # and triggers automated rollback if any workload fails readiness.
+  # ────────────────────────────────────────────────────────────────────────────
+  deploy-kubernetes:
+    name: Deploy to Kubernetes (hoppy-prod)
+    needs: [build-and-publish]
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: 'latest'
+
+      - name: Configure Kubernetes Cluster Credentials
+        id: kubeconfig
+        run: |
+          if [ -n "${{ secrets.KUBECONFIG }}" ]; then
+            echo "Configuring cluster access via secrets.KUBECONFIG..."
+            mkdir -p $HOME/.kube
+            echo "${{ secrets.KUBECONFIG }}" | base64 -d > $HOME/.kube/config 2>/dev/null || echo "${{ secrets.KUBECONFIG }}" > $HOME/.kube/config
+            chmod 600 $HOME/.kube/config
+            echo "has_cluster=true" >> $GITHUB_OUTPUT
+          else
+            echo "::warning::secrets.KUBECONFIG is not configured. Running deployment in validated dry-run mode."
+            echo "has_cluster=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Execute Deployment & Verify Rollout Health
+        run: |
+          DRY_RUN_FLAG=""
+          if [ "${{ steps.kubeconfig.outputs.has_cluster }}" = "false" ] || [ "${{ inputs.dry_run }}" = "true" ]; then
+            DRY_RUN_FLAG="--dry-run"
+          fi
+
+          chmod +x ./scripts/deploy-k8s.sh
+          ./scripts/deploy-k8s.sh \
+            --tag "${{ github.sha }}" \
+            --registry "${{ env.IMAGE_PREFIX }}" \
+            --namespace "hoppy-prod" \
+            $DRY_RUN_FLAG

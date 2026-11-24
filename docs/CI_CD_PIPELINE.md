@@ -173,4 +173,50 @@ cd ../..
 # 6. Validate Docker Compose specifications
 docker compose config --quiet
 docker compose -f infra/docker-compose.yml config --quiet
+
+# 7. Validate Kubernetes manifests
+python3 scripts/validate-k8s-manifests.py
 ```
+
+---
+
+## 🔒 Security & Vulnerability Scan Pipeline (`security-scan.yml`)
+
+The security scan workflow runs on all PRs, pushes to `main`, and weekly via cron (`0 4 * * 1`):
+
+1. **Dependency Audit**:
+   - `npm audit --omit=dev --audit-level=critical` for Node.js services.
+   - `pip-audit` for Python Matching Service dependencies.
+2. **Container Image Scanning (Aqua Security Trivy)**:
+   - Scans all 7 multi-stage production images for OS and library CVEs.
+   - Generates SARIF reports uploaded to the GitHub Security Code Scanning tab.
+   - Enforces the **Vulnerability Gate**: Hard failure on any fixable `CRITICAL` severity vulnerability (`--exit-code 1 --ignore-unfixed true`).
+   - Policy detailed in [`docs/security/vulnerability-scan-policy.md`](./security/vulnerability-scan-policy.md).
+
+---
+
+## 🚢 Continuous Delivery & Deployment Pipeline (`cd.yml`)
+
+The CD workflow triggers on push to the `main` branch:
+
+```mermaid
+flowchart LR
+    Gate["Release Gate\n(K8s Validator)"] --> Build["Build & Push\n(Matrix 7 Services)\nTag with Commit SHA"]
+    Build --> Deploy["Deploy Kubernetes\n(Run Migrations -> Update Workloads -> Check Rollout)"]
+    Deploy -->|Failure| Rollback["Automated Rollback\n(kubectl rollout undo)"]
+```
+
+1. **Release Gate**: Ensures all Kubernetes manifests and configuration contracts are valid.
+2. **Publishing Immutable SHA Images**:
+   - Every service is packaged with multi-stage Dockerfiles.
+   - Images are published to GitHub Container Registry (`ghcr.io/eyualpha/hoppy-<service>:<sha>`) with both commit SHA and `:latest` tags.
+3. **Pre-Deployment Migrations**:
+   - Executes single-replica Kubernetes Jobs for `user-service` and `event-service` to deploy Prisma schema updates before rolling out application pods.
+4. **Zero-Downtime Rollout**:
+   - Updates deployment workloads using `kubectl set image` to point to the published commit SHA image.
+   - `maxSurge: 1` and `maxUnavailable: 0` ensures zero dropped requests.
+5. **Rollout Verification & Automated Rollback**:
+   - Executes `kubectl rollout status deployment/<service> -n hoppy-prod --timeout=180s`.
+   - On timeout or readiness failure, automatically executes `kubectl rollout undo` to restore the previous known-good revision.
+   - Runbook detailed in [`docs/runbooks/rollback-and-recovery.md`](./runbooks/rollback-and-recovery.md).
+
