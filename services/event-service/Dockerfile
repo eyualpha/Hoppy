@@ -25,17 +25,20 @@ RUN npm ci
 COPY shared/ ./shared/
 RUN npm run build --workspace=shared
 
-# Copy event-service prisma schema & generate Prisma client
-COPY services/event-service/prisma ./services/event-service/prisma
-RUN npx prisma generate --schema ./services/event-service/prisma/schema.prisma
-
-# Copy event-service source code and compile TypeScript
+# Copy event-service source code and prisma schema
 COPY services/event-service/tsconfig.json ./services/event-service/
 COPY services/event-service/src ./services/event-service/src
+COPY services/event-service/prisma ./services/event-service/prisma
+
+# Generate Prisma client on Alpine and build TypeScript
+RUN npx prisma generate --schema ./services/event-service/prisma/schema.prisma
 RUN npm run build --workspace=services/event-service
 
-# Prune dev dependencies for a lean production footprint
-RUN npm prune --omit=dev
+# Ensure generated artifacts are placed in dist and regenerated cleanly after prune
+RUN cp -r ./services/event-service/src/generated ./services/event-service/dist/generated
+RUN npm prune --omit=dev && \
+    npx prisma generate --schema ./services/event-service/prisma/schema.prisma && \
+    cp -r ./services/event-service/src/generated ./services/event-service/dist/generated
 
 # ==========================================
 # STAGE 2: Production Runner
@@ -53,11 +56,12 @@ RUN apk add --no-cache dumb-init wget openssl libc6-compat \
 ENV NODE_ENV=production
 ENV PORT=4003
 
-# Copy production node_modules and built artifacts
+# Copy production node_modules and built artifacts (including generated Prisma clients)
 COPY --chown=hoppy:hoppy --from=builder /app/node_modules ./node_modules
 COPY --chown=hoppy:hoppy --from=builder /app/shared/dist ./shared/dist
 COPY --chown=hoppy:hoppy --from=builder /app/shared/package.json ./shared/package.json
 COPY --chown=hoppy:hoppy --from=builder /app/services/event-service/dist ./services/event-service/dist
+COPY --chown=hoppy:hoppy --from=builder /app/services/event-service/src/generated ./services/event-service/src/generated
 COPY --chown=hoppy:hoppy --from=builder /app/services/event-service/package.json ./services/event-service/package.json
 COPY --chown=hoppy:hoppy --from=builder /app/services/event-service/prisma ./services/event-service/prisma
 COPY --chown=hoppy:hoppy package.json ./

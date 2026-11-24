@@ -1,8 +1,10 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { randomUUID } from 'node:crypto';
 
 import { trace, context } from '@opentelemetry/api';
 import { NextFunction, Request, Response } from 'express';
-import { v4 as uuidv4 } from 'uuid';
+
+const uuidv4 = randomUUID;
 
 export interface RequestContextData {
   requestId: string;

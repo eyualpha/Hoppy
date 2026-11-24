@@ -7,8 +7,13 @@ WORKDIR /app
 
 # Copy root manifests, base TypeScript config, and workspace package definitions
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY shared/package.json ./shared/
-COPY services/api-gateway/package.json ./services/api-gateway/
+COPY shared/package.json ./shared/package.json
+COPY services/api-gateway/package.json ./services/api-gateway/package.json
+COPY services/user-service/package.json ./services/user-service/package.json
+COPY services/hobby-service/package.json ./services/hobby-service/package.json
+COPY services/event-service/package.json ./services/event-service/package.json
+COPY services/notification-service/package.json ./services/notification-service/package.json
+COPY services/review-service/package.json ./services/review-service/package.json
 
 # Clean install all dependencies
 RUN npm ci

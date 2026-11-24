@@ -12,3 +12,15 @@ docker-data
 .DS_Store
 Thumbs.db
 
+# Python & Testing artifacts
+__pycache__
+*.py[cod]
+*$py.class
+.pytest_cache
+.ruff_cache
+.coverage
+.coverage.*
+*.venv
+venv
+
+
