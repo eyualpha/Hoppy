@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Kubernetes Manifest Validator for Hoppy Platform (HOPPY-31)
+Kubernetes Manifest Validator for Hoppy Platform (HOPPY-31, HOPPY-32)
 Validates all YAML manifests in infra/k8s against standard Kubernetes schema conventions,
-namespace isolation, StatefulSet configurations, Service selectors, and probes.
+namespace isolation, StatefulSet/Deployment configurations, Service selectors, Ingress, HPA, and probes.
 """
 
 import sys
@@ -111,6 +111,86 @@ def validate_service(doc: Dict[str, Any], file_path: Path) -> List[str]:
     return errors
 
 
+def validate_deployment(doc: Dict[str, Any], file_path: Path) -> List[str]:
+    errors = []
+    spec = doc.get("spec", {})
+    name = doc.get("metadata", {}).get("name", "unknown")
+
+    if "replicas" not in spec or spec["replicas"] < 1:
+        errors.append(f"Deployment '{name}' invalid 'spec.replicas' in {file_path}")
+
+    strategy = spec.get("strategy", {})
+    rolling_update = strategy.get("rollingUpdate", {})
+    if rolling_update.get("maxUnavailable") != 0:
+        errors.append(
+            f"Deployment '{name}' requires 'maxUnavailable: 0' for zero-downtime rolling updates in {file_path}"
+        )
+
+    template_spec = spec.get("template", {}).get("spec", {})
+    containers = template_spec.get("containers", [])
+    if not containers:
+        errors.append(f"Deployment '{name}' has no containers in template in {file_path}")
+
+    for c in containers:
+        c_name = c.get("name", "unnamed")
+        if not c.get("image"):
+            errors.append(f"Container '{c_name}' in Deployment '{name}' missing image in {file_path}")
+        if not c.get("livenessProbe"):
+            errors.append(f"Container '{c_name}' in Deployment '{name}' missing livenessProbe in {file_path}")
+        if not c.get("readinessProbe"):
+            errors.append(f"Container '{c_name}' in Deployment '{name}' missing readinessProbe in {file_path}")
+        resources = c.get("resources", {})
+        if not resources.get("requests") or not resources.get("limits"):
+            errors.append(
+                f"Container '{c_name}' in Deployment '{name}' missing resource requests/limits in {file_path}"
+            )
+
+    return errors
+
+
+def validate_ingress(doc: Dict[str, Any], file_path: Path) -> List[str]:
+    errors = []
+    name = doc.get("metadata", {}).get("name", "unknown")
+    spec = doc.get("spec", {})
+
+    rules = spec.get("rules", [])
+    if not rules:
+        errors.append(f"Ingress '{name}' missing rules in {file_path}")
+
+    tls = spec.get("tls", [])
+    if not tls:
+        errors.append(f"Ingress '{name}' missing TLS configuration in {file_path}")
+
+    annotations = doc.get("metadata", {}).get("annotations", {})
+    if "cert-manager.io/cluster-issuer" not in annotations:
+        errors.append(f"Ingress '{name}' missing cert-manager cluster-issuer annotation in {file_path}")
+    if "nginx.ingress.kubernetes.io/proxy-body-size" not in annotations:
+        errors.append(f"Ingress '{name}' missing proxy-body-size annotation in {file_path}")
+
+    return errors
+
+
+def validate_hpa(doc: Dict[str, Any], file_path: Path) -> List[str]:
+    errors = []
+    name = doc.get("metadata", {}).get("name", "unknown")
+    spec = doc.get("spec", {})
+
+    target_ref = spec.get("scaleTargetRef", {})
+    if not target_ref.get("name") or not target_ref.get("kind"):
+        errors.append(f"HPA '{name}' missing valid scaleTargetRef in {file_path}")
+
+    min_replicas = spec.get("minReplicas", 0)
+    max_replicas = spec.get("maxReplicas", 0)
+    if min_replicas < 1 or max_replicas <= min_replicas:
+        errors.append(f"HPA '{name}' invalid minReplicas ({min_replicas}) or maxReplicas ({max_replicas}) in {file_path}")
+
+    metrics = spec.get("metrics", [])
+    if not metrics:
+        errors.append(f"HPA '{name}' missing metrics in {file_path}")
+
+    return errors
+
+
 def validate_file(file_path: Path) -> (int, List[str]):
     errors = []
     doc_count = 0
@@ -134,8 +214,14 @@ def validate_file(file_path: Path) -> (int, List[str]):
 
         if kind == "StatefulSet":
             errors.extend(validate_statefulset(doc, file_path))
+        elif kind == "Deployment":
+            errors.extend(validate_deployment(doc, file_path))
         elif kind == "Service":
             errors.extend(validate_service(doc, file_path))
+        elif kind == "Ingress":
+            errors.extend(validate_ingress(doc, file_path))
+        elif kind == "HorizontalPodAutoscaler":
+            errors.extend(validate_hpa(doc, file_path))
         elif kind == "ConfigMap":
             if not doc.get("data"):
                 errors.append(
@@ -161,7 +247,7 @@ def main() -> int:
         return 1
 
     print("=" * 70)
-    print("Hoppy Kubernetes Manifest Validator (HOPPY-31)")
+    print("Hoppy Kubernetes Manifest Validator (HOPPY-31, HOPPY-32)")
     print(f"Scanning manifests in: {K8S_ROOT}")
     print("=" * 70)
 

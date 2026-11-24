@@ -1,0 +1,97 @@
+# ==============================================================================
+# Matching Service Deployment (Python FastAPI, TF-IDF Vector Recommendations & Worker)
+# SRS §4.6; Port 4005
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: matching-service
+  namespace: hoppy-prod
+  labels:
+    app: matching-service
+    app.kubernetes.io/name: matching-service
+    app.kubernetes.io/component: recommendation-engine
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: matching-service
+  template:
+    metadata:
+      labels:
+        app: matching-service
+        app.kubernetes.io/name: matching-service
+        app.kubernetes.io/component: recommendation-engine
+    spec:
+      imagePullSecrets:
+        - name: hoppy-registry-secret
+      containers:
+        - name: matching-service
+          image: ghcr.io/eyualpha/hoppy-matching-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4005
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hoppy-global-config
+          env:
+            - name: PORT
+              value: "4005"
+            - name: ENVIRONMENT
+              value: "production"
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: REDIS_URL
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: RABBITMQ_URL
+            - name: INTERNAL_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: INTERNAL_SERVICE_KEY
+            - name: USER_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: hoppy-global-config
+                  key: USER_SERVICE_URL
+            - name: HOBBY_SERVICE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: hoppy-global-config
+                  key: HOBBY_SERVICE_URL
+          resources:
+            requests:
+              cpu: "150m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4005
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 4005
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2

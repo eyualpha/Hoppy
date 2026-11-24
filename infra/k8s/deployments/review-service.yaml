@@ -1,0 +1,85 @@
+# ==============================================================================
+# Review Service Deployment (Review Management, Outbox Dispatcher & Eventual Consistency)
+# SRS §4.7; Port 4006
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: review-service
+  namespace: hoppy-prod
+  labels:
+    app: review-service
+    app.kubernetes.io/name: review-service
+    app.kubernetes.io/component: review-management
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: review-service
+  template:
+    metadata:
+      labels:
+        app: review-service
+        app.kubernetes.io/name: review-service
+        app.kubernetes.io/component: review-management
+    spec:
+      imagePullSecrets:
+        - name: hoppy-registry-secret
+      containers:
+        - name: review-service
+          image: ghcr.io/eyualpha/hoppy-review-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4006
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hoppy-global-config
+          env:
+            - name: PORT
+              value: "4006"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: MONGODB_URI_REVIEW_SERVICE
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: RABBITMQ_URL
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: JWT_ACCESS_SECRET
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4006
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 4006
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2

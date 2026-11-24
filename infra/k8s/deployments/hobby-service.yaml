@@ -1,0 +1,85 @@
+# ==============================================================================
+# Hobby Service Deployment (Hobby & Category Catalog Management)
+# SRS §4.3; Port 4002
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hobby-service
+  namespace: hoppy-prod
+  labels:
+    app: hobby-service
+    app.kubernetes.io/name: hobby-service
+    app.kubernetes.io/component: catalog-service
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: hobby-service
+  template:
+    metadata:
+      labels:
+        app: hobby-service
+        app.kubernetes.io/name: hobby-service
+        app.kubernetes.io/component: catalog-service
+    spec:
+      imagePullSecrets:
+        - name: hoppy-registry-secret
+      containers:
+        - name: hobby-service
+          image: ghcr.io/eyualpha/hoppy-hobby-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4002
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hoppy-global-config
+          env:
+            - name: PORT
+              value: "4002"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: MONGODB_URI_HOBBY_SERVICE
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: RABBITMQ_URL
+            - name: INTERNAL_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: INTERNAL_SERVICE_KEY
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4002
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 4002
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2

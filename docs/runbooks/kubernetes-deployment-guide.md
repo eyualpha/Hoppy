@@ -138,3 +138,127 @@ kubectl wait --for=condition=ready pod/redis-0 -n hoppy-prod --timeout=60s
 kubectl exec -it redis-0 -n hoppy-prod -- redis-cli -a "$REDIS_PASSWORD" get test:persisted
 ```
 *Expected Output*: `"hoppy-ok"`.
+
+---
+
+## 4. Application Workload Deployment & Verification
+
+### Step 7: Deploy Application Services
+Create ClusterIP service endpoints for all seven components:
+```bash
+kubectl apply -f infra/k8s/services/api-gateway.yaml
+kubectl apply -f infra/k8s/services/user-service.yaml
+kubectl apply -f infra/k8s/services/hobby-service.yaml
+kubectl apply -f infra/k8s/services/event-service.yaml
+kubectl apply -f infra/k8s/services/notification-service.yaml
+kubectl apply -f infra/k8s/services/matching-service.yaml
+kubectl apply -f infra/k8s/services/review-service.yaml
+```
+
+### Step 8: Deploy Application Workloads (Deployments)
+Roll out all microservices with initial 2 replicas and `maxUnavailable: 0` strategy:
+```bash
+kubectl apply -f infra/k8s/deployments/api-gateway.yaml
+kubectl apply -f infra/k8s/deployments/user-service.yaml
+kubectl apply -f infra/k8s/deployments/hobby-service.yaml
+kubectl apply -f infra/k8s/deployments/event-service.yaml
+kubectl apply -f infra/k8s/deployments/notification-service.yaml
+kubectl apply -f infra/k8s/deployments/matching-service.yaml
+kubectl apply -f infra/k8s/deployments/review-service.yaml
+```
+
+Wait for all deployments to achieve 2/2 ready pods:
+```bash
+kubectl rollout status deployment/api-gateway -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/user-service -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/hobby-service -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/event-service -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/notification-service -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/matching-service -n hoppy-prod --timeout=120s
+kubectl rollout status deployment/review-service -n hoppy-prod --timeout=120s
+```
+
+### Step 9: Deploy Ingress & TLS Termination
+Ensure NGINX Ingress Controller is installed, then deploy HTTPS ingress routing:
+```bash
+kubectl apply -f infra/k8s/ingress/ingress.yaml
+```
+
+Verify Ingress status and assigned IP/hostname:
+```bash
+kubectl get ingress hoppy-ingress -n hoppy-prod
+```
+
+### Step 10: Deploy Horizontal Pod Autoscalers (HPAs)
+Deploy autoscalers for high-throughput components:
+```bash
+kubectl apply -f infra/k8s/hpa/event-service-hpa.yaml
+kubectl apply -f infra/k8s/hpa/user-service-hpa.yaml
+```
+
+---
+
+## 5. Metrics-Server Verification & Autoscaling
+
+The HPAs rely on `metrics.k8s.io` API. Ensure `metrics-server` is installed and reporting metrics:
+
+```bash
+# 1. Verify metrics-server API registration
+kubectl get apiservice v1beta1.metrics.k8s.io
+
+# 2. Check cluster resource utilization
+kubectl top nodes
+kubectl top pods -n hoppy-prod
+
+# 3. Verify HPA status
+kubectl get hpa -n hoppy-prod
+```
+*Expected Output*:
+```
+NAME                REFERENCE                  TARGETS         MINPODS   MAXPODS   REPLICAS   AGE
+event-service-hpa   Deployment/event-service   cpu: 12%/70%    2         10        2          5m
+user-service-hpa    Deployment/user-service    cpu: 8%/70%     2         8         2          5m
+```
+
+If metrics display `<unknown>`, install or enable `metrics-server`:
+- **Minikube**: `minikube addons enable metrics-server`
+- **Standard Kubernetes**:
+  ```bash
+  kubectl apply -f https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+  ```
+
+---
+
+## 6. Zero-Downtime Rolling Update & Readiness Verification
+
+### Zero-Downtime Verification
+Test that deploying a new image version does not drop connections:
+```bash
+# Start a continuous curl loop against the Gateway
+while true; do curl -s -o /dev/null -w "%{http_code}\n" https://api.hoppy.dev/health; sleep 0.1; done
+
+# In another terminal, trigger a rolling restart
+kubectl rollout restart deployment/event-service -n hoppy-prod
+kubectl rollout status deployment/event-service -n hoppy-prod
+```
+*Expected Behavior*: Continuous HTTP 200 responses with zero dropped requests or 502/503 errors.
+
+### Readiness Probe Isolation Test
+When a backing dependency (e.g. database) fails:
+1. The container's `/health/ready` probe begins returning 503 within 200ms.
+2. Kubernetes marks the pod `Ready: False`.
+3. The pod is instantly removed from the Service Endpoints list, preventing requests from being routed to it while keeping the process running for diagnostic inspection.
+
+---
+
+## 7. Cluster Provider Selection & Prerequisite Decision Matrix
+
+Deploying Hoppy does not assume a specific proprietary cloud purchase. Operators can select their cluster target based on the following decision rubric:
+
+| Environment | Recommended Cluster | StorageClass | Ingress Controller | Metrics Server | Estimated Cost |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Local Development** | **Minikube** or **Kind** | `standard` (hostpath) | `minikube addons enable ingress` | `minikube addons enable metrics-server` | **$0.00** |
+| **AWS Cloud** | **Amazon EKS** | `gp3` (EBS CSI driver) | AWS Load Balancer Controller / Ingress-NGINX | metrics-server helm chart | ~$150+/month |
+| **GCP Cloud** | **Google GKE** | `standard-rwo` | GKE Ingress / Ingress-NGINX | Built-in Google Cloud Monitoring | ~$140+/month |
+| **Azure Cloud** | **Azure AKS** | `managed-csi` | Application Gateway / Ingress-NGINX | Built-in Azure Monitor | ~$130+/month |
+
