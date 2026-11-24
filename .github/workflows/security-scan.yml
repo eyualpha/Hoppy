@@ -17,6 +17,7 @@ concurrency:
 permissions:
   contents: read
   security-events: write
+  actions: read
 
 jobs:
   # ────────────────────────────────────────────────────────────────────────────
@@ -25,6 +26,10 @@ jobs:
   dependency-security-scan:
     name: Dependency & Filesystem Scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -66,6 +71,7 @@ jobs:
       - name: Upload Filesystem SARIF to GitHub Security Tab
         uses: github/codeql-action/upload-sarif@v3
         if: always()
+        continue-on-error: true
         with:
           sarif_file: 'trivy-fs-results.sarif'
           category: 'filesystem-scan'
@@ -77,6 +83,10 @@ jobs:
   container-image-scan:
     name: Container Scan (${{ matrix.service }})
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
     strategy:
       fail-fast: false
       matrix:
@@ -114,6 +124,7 @@ jobs:
       - name: Upload Container SARIF to GitHub Security Tab
         uses: github/codeql-action/upload-sarif@v3
         if: always()
+        continue-on-error: true
         with:
           sarif_file: 'trivy-image-results-${{ matrix.service }}.sarif'
           category: 'container-${{ matrix.service }}'
