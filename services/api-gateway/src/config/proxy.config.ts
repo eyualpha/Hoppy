@@ -54,3 +54,28 @@ export const proxyRoutes: ProxyRoute[] = [
     auth: false,
   },
 ];
+
+/**
+ * Resolves the destination target URL dynamically, honoring environment variable overrides.
+ */
+export function getProxyTarget(path: string, defaultTarget: string): string {
+  if (path === '/api/users' || path.startsWith('/api-docs')) {
+    return process.env.USER_SERVICE_URL || defaultTarget;
+  }
+  if (path === '/api/hobbies' || path === '/api/categories') {
+    return process.env.HOBBY_SERVICE_URL || defaultTarget;
+  }
+  if (path === '/api/events') {
+    return process.env.EVENT_SERVICE_URL || defaultTarget;
+  }
+  if (path === '/api/notifications') {
+    return process.env.NOTIFICATION_SERVICE_URL || defaultTarget;
+  }
+  if (path === '/api/recommendations') {
+    return process.env.MATCHING_SERVICE_URL || defaultTarget;
+  }
+  if (path === '/api/reviews') {
+    return process.env.REVIEW_SERVICE_URL || defaultTarget;
+  }
+  return defaultTarget;
+}

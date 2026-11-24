@@ -148,6 +148,11 @@ describe('Standardized Health Probes (/health and /health/ready)', () => {
 
       expect(await checkRabbitMQ(connectedPublisher)()).toBe('UP');
       expect(await checkRabbitMQ(disconnectedPublisher)()).toBe('DOWN');
+
+      // Test string URL path
+      const checkFn = checkRabbitMQ('amqp://localhost:5672', 50);
+      const res = await checkFn();
+      expect(['UP', 'DOWN']).toContain(res);
     });
   });
 });

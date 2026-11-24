@@ -7,11 +7,17 @@ module.exports = {
   moduleNameMapper: {
     '^@hoppy/shared$': '<rootDir>/../../shared/src/index.ts',
   },
-  // Corrected Jest option from sample typo (setupFilesAfterEnv instead of setupFilesAfterSetup)
   setupFilesAfterEnv: [],
   testTimeout: 30000,
   verbose: true,
   forceExit: true,
+  collectCoverageFrom: ['src/**/*.ts', '!src/index.ts'],
+  coverageThreshold: {
+    global: {
+      statements: 75,
+      lines: 75,
+    },
+  },
   transform: {
     '^.+\\.tsx?$': [
       'ts-jest',

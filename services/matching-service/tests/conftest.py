@@ -33,8 +33,21 @@ try:
             return default
 
     if hasattr(_fa, "FakeWriter"):
-        if not hasattr(_fa.FakeWriter, "transport"):
-            _fa.FakeWriter.transport = property(lambda self: _FakeTransport())
+        _orig_writer_init = _fa.FakeWriter.__init__
+
+        def _patched_writer_init(
+            self: Any, socket: Any, _orig: Callable[..., Any] = _orig_writer_init
+        ) -> None:
+            _orig(self, socket)
+            if not hasattr(self, "transport"):
+                self.transport = _FakeTransport()
+            if not hasattr(self, "is_closing"):
+                self.is_closing = lambda: False
+            if not hasattr(self, "get_extra_info"):
+                self.get_extra_info = lambda name, default=None: default
+
+        _fa.FakeWriter.__init__ = _patched_writer_init
+
         if not hasattr(_fa.FakeWriter, "is_closing"):
             _fa.FakeWriter.is_closing = lambda self: False
         if not hasattr(_fa.FakeWriter, "get_extra_info"):

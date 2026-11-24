@@ -29,6 +29,7 @@ dependencies = [
 pythonpath = ["."]
 testpaths = ["tests"]
 python_files = ["test_*.py"]
+addopts = "--cov=app --cov-report=term-missing --cov-fail-under=75"
 
 [tool.ruff]
 line-length = 88

@@ -10,7 +10,7 @@ import {
 
 import { config } from './config';
 import { logger } from './config/logger';
-import { proxyRoutes } from './config/proxy.config';
+import { getProxyTarget, proxyRoutes } from './config/proxy.config';
 import { isGatewayRedisReady } from './config/redis';
 import { gatewayAuthMiddleware } from './middleware/auth.middleware';
 import { gatewayErrorMiddleware } from './middleware/error.middleware';
@@ -101,6 +101,7 @@ app.get(
 for (const route of proxyRoutes) {
   const proxyOptions: ProxyOptions = {
     target: route.target,
+    router: () => getProxyTarget(route.path, route.target),
     changeOrigin: true,
     pathFilter: route.path,
     pathRewrite: route.pathRewrite,
