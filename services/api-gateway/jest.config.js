@@ -7,6 +7,13 @@ module.exports = {
   testTimeout: 30000,
   verbose: true,
   forceExit: true,
+  collectCoverageFrom: ['src/**/*.ts', '!src/index.ts'],
+  coverageThreshold: {
+    global: {
+      statements: 75,
+      lines: 75,
+    },
+  },
   transform: {
     '^.+\\.tsx?$': [
       'ts-jest',

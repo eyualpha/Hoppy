@@ -108,23 +108,29 @@ export class GatewayRecommendationService {
   private client: ResilientHttpClient;
 
   constructor(client?: ResilientHttpClient) {
-    this.client =
-      client ??
-      new ResilientHttpClient(
-        {
-          serviceName: 'api-gateway',
-          operationName: 'recommendations',
-          baseURL: config.services.matchingService,
-          timeout: 2000,
-          volumeThreshold: 3,
-        },
-        (_err: Error): RecommendationResponse => {
-          logger.warn(
-            '[Gateway] Matching Service unavailable, serving curated popular hobby fallback',
-          );
-          return getCuratedRecommendations('anonymous');
-        },
-      );
+    this.client = client ?? this.createDefaultClient();
+  }
+
+  private createDefaultClient(baseURL?: string): ResilientHttpClient {
+    return new ResilientHttpClient(
+      {
+        serviceName: 'api-gateway',
+        operationName: 'recommendations',
+        baseURL: baseURL || process.env.MATCHING_SERVICE_URL || config.services.matchingService,
+        timeout: 2000,
+        volumeThreshold: 3,
+      },
+      (_err: Error): RecommendationResponse => {
+        logger.warn(
+          '[Gateway] Matching Service unavailable, serving curated popular hobby fallback',
+        );
+        return getCuratedRecommendations('anonymous');
+      },
+    );
+  }
+
+  public setBaseURL(url: string): void {
+    this.client = this.createDefaultClient(url);
   }
 
   async getRecommendations(

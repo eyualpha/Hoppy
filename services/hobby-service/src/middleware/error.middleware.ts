@@ -21,7 +21,10 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
       success: false,
       message: 'Request validation failed',
       code: 'VALIDATION_ERROR',
-      details: error.issues.map(({ path, message }) => ({ path: path.join('.'), message })),
+      details: (error.issues || error.errors || []).map(({ path, message }) => ({
+        path: path.join('.'),
+        message,
+      })),
     });
     return;
   }
@@ -40,7 +43,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
       success: false,
       message: 'Request validation failed',
       code: 'VALIDATION_ERROR',
-      details: Object.values(error.errors).map(({ path, message }) => ({ path, message })),
+      details: Object.values(error.errors || {}).map(({ path, message }) => ({ path, message })),
     });
     return;
   }
@@ -56,6 +59,7 @@ export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) =>
 
   logger.error('Unhandled request error', {
     error: error instanceof Error ? error.message : String(error),
+    stack: error instanceof Error ? error.stack : undefined,
   });
   res.status(500).json({
     success: false,

@@ -13,7 +13,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "prisma:migrate:dev": "prisma migrate dev",
-    "test": "jest --runInBand --forceExit --passWithNoTests"
+    "test": "jest --runInBand --forceExit --passWithNoTests --coverage"
   },
   "dependencies": {
     "@hoppy/shared": "*",
