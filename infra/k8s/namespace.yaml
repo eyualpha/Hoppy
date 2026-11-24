@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hoppy-prod
+  labels:
+    name: hoppy-prod
+    app.kubernetes.io/name: hoppy
+    app.kubernetes.io/part-of: hoppy-platform
+    app.kubernetes.io/managed-by: kubectl
