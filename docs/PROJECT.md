@@ -19,36 +19,51 @@
 
 ```mermaid
 flowchart TD
-    Client["Client (REST / GraphQL)"]
-    GW["API Gateway\n(Kong / Express)"]
+    Client["Client Applications (Web / Mobile / CLI - REST)"]
+    GW["API Gateway\n(TypeScript / Express :3000)\n• JWT Validation • Rate Limiting\n• Correlation & Tracing • Fallback"]
 
-    Client --> GW
+    Client -->|HTTPS / REST| GW
 
-    GW --> US["User Service\n(TypeScript + PostgreSQL)"]
-    GW --> HS["Hobby Service\n(TypeScript + MongoDB)"]
-    GW --> ES["Event Service\n(TypeScript + PostgreSQL)"]
-    GW --> MS["Matching Service\n(Python + Redis)"]
-    GW --> RS["Review Service\n(TypeScript + MongoDB)"]
+    GW --> US["User Service (:4001)\n(TypeScript + PostgreSQL)"]
+    GW --> HS["Hobby Service (:4002)\n(TypeScript + MongoDB)"]
+    GW --> ES["Event Service (:4003)\n(TypeScript + PostgreSQL)"]
+    GW --> MS["Matching Service (:4005)\n(Python / FastAPI + Redis)"]
+    GW --> NS["Notification Service (:4004)\n(TypeScript + MongoDB)"]
+    GW --> RS["Review Service (:4006)\n(TypeScript + MongoDB)"]
 
-    ES -- "event.created" --> MQ["RabbitMQ\nMessage Broker"]
-    US -- "user.registered" --> MQ
-    MQ -- "notify" --> NS["Notification Service\n(TypeScript + SendGrid)"]
-    MQ -- "recalculate" --> MS
+    ES -.->|event.created\nevent.cancelled| MQ["RabbitMQ Broker (:5672)\nExchange: hoppy_topic_exchange\nDLX: hoppy_dlx"]
+    US -.->|user.registered\nuser.updated| MQ
+    RS -.->|review.created| MQ
 
-    US --> CacheR["Redis Cache"]
+    MQ -.->|event.*| NS
+    MQ -.->|user.*, hobby.*| MS
+    MQ -.->|review.created| ES
+    MQ -.->|review.created| HS
+
+    GW --> CacheR["Redis Cache (:6379)\n(Rate Limits & Fallback)"]
     MS --> CacheR
 
     subgraph Observability
-        Prom["Prometheus"]
-        Graf["Grafana"]
-        Jaeg["Jaeger (Tracing)"]
+        Prom["Prometheus (:9090)"]
+        Graf["Grafana (:3001)"]
+        Jaeg["Jaeger Tracing (:16686)"]
     end
 
     GW --> Prom
     US --> Prom
+    HS --> Prom
     ES --> Prom
+    NS --> Prom
+    MS --> Prom
+    RS --> Prom
     Prom --> Graf
     GW --> Jaeg
+    US --> Jaeg
+    HS --> Jaeg
+    ES --> Jaeg
+    NS --> Jaeg
+    MS --> Jaeg
+    RS --> Jaeg
 ```
 
 ---
@@ -137,20 +152,20 @@ flowchart TD
 | -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | **Containerization** | Docker                                   | Each service has its own Dockerfile                                            |
 | **Orchestration**    | Docker Compose (dev) / Kubernetes (prod) | Multi-container management                                                     |
-| **API Gateway**      | Kong or custom Express gateway           | Routing, auth, rate limiting                                                   |
+| **API Gateway**      | Custom Express.js Gateway                | Routing, JWT validation, rate limiting, fallback ([ADR-003](adr/ADR-003-custom-express-gateway-vs-kong.md)) |
 | **CI/CD**            | GitHub Actions                           | Automated testing, building, deployment ([CI Architecture](CI_CD_PIPELINE.md)) |
-| **Port Mapping**     | Standardized 400x Allocation             | Collision-free service ports ([Port Mapping](PORT_MAPPING.md))                 |
+| **Port Mapping**     | Standardized 400x Allocation             | Collision-free service ports ([Architecture & Inventory](ARCHITECTURE.md))     |
 | **API Docs**         | Swagger / OpenAPI 3.0                    | Per-service API documentation                                                  |
 
 ### Observability
 
-| Layer                   | Technology                 | Purpose                        |
-| ----------------------- | -------------------------- | ------------------------------ |
-| **Metrics**             | Prometheus                 | Collect service metrics        |
-| **Dashboards**          | Grafana                    | Visualize metrics & alerts     |
-| **Distributed Tracing** | Jaeger + OpenTelemetry     | Trace requests across services |
-| **Logging**             | Winston + ELK Stack        | Centralized structured logging |
-| **Health Checks**       | Custom `/health` endpoints | Liveness & readiness probes    |
+| Layer                   | Technology                           | Purpose                                                        |
+| ----------------------- | ------------------------------------ | -------------------------------------------------------------- |
+| **Metrics**             | Prometheus                           | Scrapes request/error rates, durations, breaker gauges (:9090) |
+| **Dashboards**          | Grafana                              | Visualizes RED metrics, circuit breaker states per service     |
+| **Distributed Tracing** | Jaeger + OpenTelemetry               | End-to-end W3C traceparent context propagation (:16686)       |
+| **Logging**             | Winston Structured JSON Logging      | Timestamp, service, level, correlation IDs and trace context   |
+| **Health Checks**       | Standardized `/health`, `/ready`     | Liveness & readiness probes across all 7 components            |
 
 ### Resilience
 
@@ -262,59 +277,59 @@ hoppy/
 
 - [x] Create **Notification Service** — consume `user.registered` (HTML welcome email + in-app) and `event.cancelled` (notify active RSVP holders & organizer; note: reconciled `event.created` RSVP email discrepancy to cancellation/matching alerts)
 - [x] Set up Dead Letter Queue for failed notifications (isolated retries with `hoppy_dlx`)
-- [ ] Create **Matching Service** (Python/FastAPI) — consume `user.registered`, build preference profile
-- [ ] Implement recommendation endpoint: `GET /api/recommendations/:userId`
-- [ ] Create **Review Service** — ratings, aggregate scores, publish `review.created`
-- [ ] Wire Review Service events → Event Service (update avg rating)
+- [x] Create **Matching Service** (Python/FastAPI) — consume `user.registered`, build preference profile
+- [x] Implement recommendation endpoint: `GET /api/recommendations/:userId`
+- [x] Create **Review Service** — ratings, aggregate scores, publish `review.created`
+- [x] Wire Review Service events → Event Service (update avg rating)
 
 ### Phase 4 — Resilience & Observability (Weeks 7–8)
 
 > _Goal: Production-grade patterns_
 
-- [ ] Add circuit breaker (`opossum`) to all inter-service HTTP calls
-- [ ] Add retry with exponential backoff
+- [x] Add circuit breaker (`opossum`) to all inter-service HTTP calls
+- [x] Add retry with exponential backoff
 - [x] Implement standardized health check endpoints (`/health` liveness, `/health/ready` readiness, with `/ready` alias) across all services with graceful recommendation degradation fallback
-- [ ] Set up Prometheus metrics collection
-- [ ] Set up Grafana dashboards (request rate, error rate, latency per service)
-- [ ] Integrate Jaeger distributed tracing via OpenTelemetry
-- [ ] Centralize logs with Winston structured logging (→ ELK if desired)
+- [x] Set up Prometheus metrics collection
+- [x] Set up Grafana dashboards (request rate, error rate, latency, circuit breaker states per service)
+- [x] Integrate Jaeger distributed tracing via OpenTelemetry with W3C `traceparent` propagation
+- [x] Centralize structured JSON logging with OpenTelemetry trace and span ID correlation
 
 ### Phase 5 — DevOps & Polish (Weeks 9–10)
 
 > _Goal: Deploy, document, showcase_
 
-- [ ] Write Kubernetes manifests (Deployments, Services, Ingress)
-- [ ] Set up GitHub Actions CD pipeline (build images → push to registry)
-- [ ] Write Architecture Decision Records (ADRs) for key choices
-- [ ] Create comprehensive README with architecture diagram
-- [ ] Record a demo video / write a blog post
-- [ ] Deploy to a cloud provider (GCP GKE / AWS EKS / DigitalOcean)
+- [x] Write Kubernetes manifests (Deployments, Services, Ingress, StatefulSets, HPAs, ConfigMaps, Secrets)
+- [x] Set up GitHub Actions CI/CD pipeline (matrix testing, Trivy vulnerability gating, GHCR immutable SHA publishing, automated rollback)
+- [x] Write Architecture Decision Records (ADRs 001–006) for key choices
+- [x] Create comprehensive repository README with accurate architecture diagram
+- [x] Publish reproducible 5-minute demo script and portfolio walkthrough
+- [x] Document production deployment runbooks and cloud cluster prerequisites
 
 ---
 
 ## 🎓 Microservice Concepts You'll Learn
 
-| Concept                        | Where in Hoppy                                         |
-| ------------------------------ | ------------------------------------------------------ |
-| **Service Decomposition**      | 7 bounded-context services                             |
-| **Database per Service**       | PostgreSQL, MongoDB, Redis — each owned by one service |
-| **API Gateway Pattern**        | Kong or custom gateway for routing + auth              |
-| **Synchronous Communication**  | REST calls between Gateway ↔ Services                  |
-| **Asynchronous Communication** | RabbitMQ events between services                       |
-| **Event-Driven Architecture**  | Domain events like `user.registered`, `event.created`  |
-| **Polyglot Services**          | TypeScript + Python in the same system                 |
-| **Circuit Breaker**            | `opossum` protecting inter-service calls               |
-| **Dead Letter Queue**          | RabbitMQ DLX for poison messages                       |
-| **Eventual Consistency**       | Review scores async-synced to Event Service            |
-| **CQRS-lite**                  | Matching Service reads denormalized data               |
-| **Distributed Tracing**        | Jaeger traces spanning multiple services               |
-| **Containerization**           | Docker per service + Docker Compose                    |
-| **Container Orchestration**    | Kubernetes manifests                                   |
-| **CI/CD**                      | GitHub Actions pipelines                               |
-| **API Documentation**          | OpenAPI / Swagger per service                          |
-| **Health Checks**              | Liveness & readiness probes                            |
-| **Centralized Logging**        | Structured JSON logs + ELK                             |
-| **Monitoring & Alerting**      | Prometheus + Grafana                                   |
+| Concept                        | Where in Hoppy                                                 |
+| ------------------------------ | -------------------------------------------------------------- |
+| **Service Decomposition**      | 7 bounded-context services                                     |
+| **Database per Service**       | PostgreSQL, MongoDB, Redis — each owned by one service         |
+| **API Gateway Pattern**        | Custom Express.js gateway for routing, auth & fallback         |
+| **Synchronous Communication**  | Resilient REST calls between Gateway ↔ Services                |
+| **Asynchronous Communication** | RabbitMQ topic exchange & bounded DLQ retries                  |
+| **Event-Driven Architecture**  | Domain events like `user.registered`, `event.created`          |
+| **Polyglot Services**          | TypeScript + Python in the same system                         |
+| **Circuit Breaker**            | `opossum` protecting inter-service calls                       |
+| **Dead Letter Queue**          | RabbitMQ DLX for poison messages                               |
+| **Eventual Consistency**       | Review scores async-synced to Event and Hobby Services         |
+| **CQRS-lite**                  | Matching Service reads denormalized data                       |
+| **Distributed Tracing**        | Jaeger traces spanning multiple services                       |
+| **Containerization**           | Multi-stage Dockerfiles per service + Docker Compose           |
+| **Container Orchestration**    | Production Kubernetes manifests in `infra/k8s`                 |
+| **CI/CD**                      | GitHub Actions matrix pipelines + Trivy scan gates             |
+| **API Documentation**          | OpenAPI / Swagger per service                                  |
+| **Health Checks**              | Standardized liveness & readiness probes                       |
+| **Centralized Logging**        | Correlated JSON logs with trace and span IDs                   |
+| **Monitoring & Alerting**      | Prometheus + Grafana dashboards                                |
 
 ---
 
