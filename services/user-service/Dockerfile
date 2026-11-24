@@ -10,8 +10,13 @@ WORKDIR /app
 
 # Copy root manifests, base TypeScript config, and workspace package definitions
 COPY package.json package-lock.json tsconfig.base.json ./
-COPY shared/package.json ./shared/
-COPY services/user-service/package.json ./services/user-service/
+COPY shared/package.json ./shared/package.json
+COPY services/api-gateway/package.json ./services/api-gateway/package.json
+COPY services/user-service/package.json ./services/user-service/package.json
+COPY services/hobby-service/package.json ./services/hobby-service/package.json
+COPY services/event-service/package.json ./services/event-service/package.json
+COPY services/notification-service/package.json ./services/notification-service/package.json
+COPY services/review-service/package.json ./services/review-service/package.json
 
 # Clean install all dependencies
 RUN npm ci
@@ -29,8 +34,8 @@ COPY services/user-service/tsconfig.json ./services/user-service/
 COPY services/user-service/src ./services/user-service/src
 RUN npm run build --workspace=services/user-service
 
-# Prune dev dependencies for a lean production footprint
-RUN npm prune --omit=dev
+# Prune dev dependencies for a lean production footprint and regenerate Prisma client for production
+RUN npm prune --omit=dev && npx prisma generate --schema ./services/user-service/prisma/schema.prisma
 
 # ==========================================
 # STAGE 2: Production Runner
@@ -40,11 +45,9 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 
 # Install dumb-init, wget, OpenSSL, and libc6-compat for Prisma runtime engine on Alpine
-RUN apk add --no-cache dumb-init wget openssl libc6-compat
-
-# Create dedicated non-root group and user
-RUN addgroup -g 1001 -S hoppy && \
-    adduser -S hoppy -u 1001 -G hoppy
+RUN apk add --no-cache dumb-init wget openssl libc6-compat \
+  && addgroup -g 1001 -S hoppy \
+  && adduser -S hoppy -u 1001 -G hoppy
 
 # Set production environment defaults
 ENV NODE_ENV=production

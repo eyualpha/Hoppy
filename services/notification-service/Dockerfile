@@ -12,8 +12,7 @@ COPY services/notification-service/package.json ./services/notification-service/
 COPY services/review-service/package.json ./services/review-service/package.json
 RUN npm ci
 
-COPY shared/src ./shared/src
-COPY shared/tsconfig.json ./shared/tsconfig.json
+COPY shared/ ./shared/
 RUN npm run build --workspace=shared
 
 COPY services/notification-service/tsconfig.json ./services/notification-service/tsconfig.json
