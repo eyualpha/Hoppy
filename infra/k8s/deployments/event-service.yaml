@@ -1,0 +1,100 @@
+# ==============================================================================
+# Event Service Deployment (Event Lifecycle, Geospatial Queries & RSVPs)
+# SRS §4.4; Port 4003; 2 Replicas with zero-unavailable RollingUpdate
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: event-service
+  namespace: hoppy-prod
+  labels:
+    app: event-service
+    app.kubernetes.io/name: event-service
+    app.kubernetes.io/component: event-management
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: event-service
+  template:
+    metadata:
+      labels:
+        app: event-service
+        app.kubernetes.io/name: event-service
+        app.kubernetes.io/component: event-management
+    spec:
+      imagePullSecrets:
+        - name: hoppy-registry-secret
+      containers:
+        - name: event-service
+          image: ghcr.io/eyualpha/hoppy-event-service:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4003
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hoppy-global-config
+          env:
+            - name: PORT
+              value: "4003"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: DATABASE_URL_EVENT_SERVICE
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: JWT_ACCESS_SECRET
+            - name: INTERNAL_SERVICE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: INTERNAL_SERVICE_KEY
+            - name: RABBITMQ_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: RABBITMQ_URL
+            - name: USER_SERVICE_INTERNAL_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: hoppy-global-config
+                  key: USER_SERVICE_INTERNAL_URL
+            - name: INTERNAL_HTTP_TIMEOUT_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: hoppy-global-config
+                  key: INTERNAL_HTTP_TIMEOUT_MS
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 4003
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 4003
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2

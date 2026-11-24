@@ -1,0 +1,80 @@
+# ==============================================================================
+# API Gateway Deployment (Edge Ingress, Auth, Rate Limiting & Proxying)
+# SRS §3.1, §4.1; Port 3000
+# ==============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: hoppy-prod
+  labels:
+    app: api-gateway
+    app.kubernetes.io/name: api-gateway
+    app.kubernetes.io/component: edge-gateway
+    app.kubernetes.io/part-of: hoppy-platform
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: api-gateway
+  template:
+    metadata:
+      labels:
+        app: api-gateway
+        app.kubernetes.io/name: api-gateway
+        app.kubernetes.io/component: edge-gateway
+    spec:
+      imagePullSecrets:
+        - name: hoppy-registry-secret
+      containers:
+        - name: api-gateway
+          image: ghcr.io/eyualpha/hoppy-api-gateway:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          envFrom:
+            - configMapRef:
+                name: hoppy-global-config
+          env:
+            - name: PORT
+              value: "3000"
+            - name: JWT_ACCESS_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: JWT_ACCESS_SECRET
+            - name: REDIS_URL
+              valueFrom:
+                secretKeyRef:
+                  name: hoppy-global-secrets
+                  key: REDIS_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
