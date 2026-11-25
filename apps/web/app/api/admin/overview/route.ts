@@ -96,10 +96,13 @@ export async function GET(request: Request) {
     const eventRes = await fetch('http://localhost:3000/api/events', { cache: 'no-store' });
     if (eventRes.ok) {
       const eData = await eventRes.json();
-      if (Array.isArray(eData.data)) {
-        totalEvents = eData.data.length;
-        totalRsvps = eData.data.reduce((acc: number, item: any) => acc + (item.currentAttendees || 0), 0);
-      }
+      const eventList = Array.isArray(eData.data)
+        ? eData.data
+        : Array.isArray(eData.data?.events)
+        ? eData.data.events
+        : [];
+      totalEvents = eventList.length;
+      totalRsvps = eventList.reduce((acc: number, item: any) => acc + (item.currentAttendees || 0), 0);
     }
   } catch {}
 

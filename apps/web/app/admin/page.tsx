@@ -155,10 +155,18 @@ export default function AdminDashboardPage() {
       const res = await fetch(`/api/admin/users?q=${encodeURIComponent(query)}`);
       if (res.ok) {
         const data = await res.json();
-        setUsers(data.data || []);
+        const userList = Array.isArray(data.data)
+          ? data.data
+          : Array.isArray(data.users)
+          ? data.users
+          : [];
+        setUsers(userList);
+      } else {
+        setUsers([]);
       }
     } catch (e) {
       console.error('Failed to fetch users:', e);
+      setUsers([]);
     } finally {
       setIsLoadingUsers(false);
     }
@@ -170,10 +178,20 @@ export default function AdminDashboardPage() {
       const res = await fetch('http://localhost:3000/api/events');
       if (res.ok) {
         const data = await res.json();
-        setEvents(data.data || []);
+        const eventList = Array.isArray(data.data)
+          ? data.data
+          : Array.isArray(data.data?.events)
+          ? data.data.events
+          : Array.isArray(data.events)
+          ? data.events
+          : [];
+        setEvents(eventList);
+      } else {
+        setEvents([]);
       }
     } catch (e) {
       console.error('Failed to fetch events:', e);
+      setEvents([]);
     } finally {
       setIsLoadingEvents(false);
     }
@@ -486,7 +504,7 @@ export default function AdminDashboardPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {overview?.services.map((svc) => (
+                {(Array.isArray(overview?.services) ? overview.services : []).map((svc) => (
                   <div
                     key={svc.name}
                     className="flex flex-col justify-between rounded border border-zinc-800 bg-zinc-900/40 p-4 transition-colors hover:border-zinc-700"
@@ -600,7 +618,7 @@ export default function AdminDashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="h-56 overflow-y-auto rounded border border-zinc-800 bg-black p-3 font-mono text-xs space-y-2">
-                    {overview?.recentEvents.map((evt) => (
+                    {(Array.isArray(overview?.recentEvents) ? overview.recentEvents : []).map((evt) => (
                       <div key={evt.id} className="border-b border-zinc-900 pb-1.5 last:border-none">
                         <div className="flex items-center justify-between text-[10px] text-zinc-400">
                           <span className="text-green-400 font-bold">{evt.type}</span>
@@ -656,7 +674,7 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60 font-sans">
-                  {users.map((u) => {
+                  {(Array.isArray(users) ? users : []).map((u) => {
                     const isEyu = u.username === 'eyu_ashenafi';
                     return (
                       <tr key={u.id} className="hover:bg-zinc-900/60 transition-colors">
@@ -761,7 +779,7 @@ export default function AdminDashboardPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-800/60">
-                  {events.map((evt) => (
+                  {(Array.isArray(events) ? events : []).map((evt) => (
                     <tr key={evt.id} className="hover:bg-zinc-900/60 transition-colors">
                       <td className="px-4 py-3">
                         <div className="font-semibold text-white">{evt.title}</div>
