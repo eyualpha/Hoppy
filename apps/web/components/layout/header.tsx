@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Calendar, Compass, Layers, LogOut, Plus, Search, User, Bell } from 'lucide-react';
+import { Calendar, Compass, Layers, LogOut, Plus, Search, User, Bell, ShieldCheck } from 'lucide-react';
 
 import { useAuthStore } from '@/store/auth.store';
 import { Button } from '@/components/ui/button';
@@ -19,10 +19,22 @@ export function Header() {
     initSession();
   }, [initSession]);
 
+  const isSuper = user?.username === 'eyu_ashenafi' || user?.role === 'superuser' || user?.role === 'admin';
+
   const navLinks = [
     { href: '/', label: 'Discover', icon: Compass },
     { href: '/events', label: 'Events', icon: Calendar },
     { href: '/hobbies', label: 'Hobbies', icon: Layers },
+    ...(isSuper
+      ? [
+          {
+            href: '/admin',
+            label: 'Admin',
+            icon: ShieldCheck,
+            badge: 'SUPERUSER',
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -59,6 +71,11 @@ export function Header() {
                 >
                   <Icon className="h-4 w-4" />
                   <span>{link.label}</span>
+                  {'badge' in link && (
+                    <span className="rounded bg-green-500/10 px-1.5 py-0.5 text-[9px] font-bold tracking-wider text-green-400 border border-green-500/20">
+                      {link.badge}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -128,6 +145,21 @@ export function Header() {
                     <p className="truncate text-xs text-zinc-400">{user.email}</p>
                   </div>
                   <div className="py-1">
+                    {isSuper && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setDropdownOpen(false)}
+                        className="flex items-center justify-between rounded px-3 py-1.5 text-xs text-green-400 hover:bg-zinc-800 hover:text-green-300"
+                      >
+                        <div className="flex items-center space-x-2">
+                          <ShieldCheck className="h-3.5 w-3.5 text-green-400" />
+                          <span className="font-semibold">Admin Dashboard</span>
+                        </div>
+                        <span className="rounded bg-green-500/10 px-1 py-0.2 text-[9px] font-bold text-green-400">
+                          ROOT
+                        </span>
+                      </Link>
+                    )}
                     <Link
                       href="/profile"
                       onClick={() => setDropdownOpen(false)}
