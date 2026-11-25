@@ -148,24 +148,24 @@ flowchart TD
 
 ### Infrastructure
 
-| Layer                | Technology                               | Purpose                                                                        |
-| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| **Containerization** | Docker                                   | Each service has its own Dockerfile                                            |
-| **Orchestration**    | Docker Compose (dev) / Kubernetes (prod) | Multi-container management                                                     |
+| Layer                | Technology                               | Purpose                                                                                                     |
+| -------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Containerization** | Docker                                   | Each service has its own Dockerfile                                                                         |
+| **Orchestration**    | Docker Compose (dev) / Kubernetes (prod) | Multi-container management                                                                                  |
 | **API Gateway**      | Custom Express.js Gateway                | Routing, JWT validation, rate limiting, fallback ([ADR-003](adr/ADR-003-custom-express-gateway-vs-kong.md)) |
-| **CI/CD**            | GitHub Actions                           | Automated testing, building, deployment ([CI Architecture](CI_CD_PIPELINE.md)) |
-| **Port Mapping**     | Standardized 400x Allocation             | Collision-free service ports ([Architecture & Inventory](ARCHITECTURE.md))     |
-| **API Docs**         | Swagger / OpenAPI 3.0                    | Per-service API documentation                                                  |
+| **CI/CD**            | GitHub Actions                           | Automated testing, building, deployment ([CI Architecture](CI_CD_PIPELINE.md))                              |
+| **Port Mapping**     | Standardized 400x Allocation             | Collision-free service ports ([Architecture & Inventory](ARCHITECTURE.md))                                  |
+| **API Docs**         | Swagger / OpenAPI 3.0                    | Per-service API documentation                                                                               |
 
 ### Observability
 
-| Layer                   | Technology                           | Purpose                                                        |
-| ----------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| **Metrics**             | Prometheus                           | Scrapes request/error rates, durations, breaker gauges (:9090) |
-| **Dashboards**          | Grafana                              | Visualizes RED metrics, circuit breaker states per service     |
-| **Distributed Tracing** | Jaeger + OpenTelemetry               | End-to-end W3C traceparent context propagation (:16686)       |
-| **Logging**             | Winston Structured JSON Logging      | Timestamp, service, level, correlation IDs and trace context   |
-| **Health Checks**       | Standardized `/health`, `/ready`     | Liveness & readiness probes across all 7 components            |
+| Layer                   | Technology                       | Purpose                                                        |
+| ----------------------- | -------------------------------- | -------------------------------------------------------------- |
+| **Metrics**             | Prometheus                       | Scrapes request/error rates, durations, breaker gauges (:9090) |
+| **Dashboards**          | Grafana                          | Visualizes RED metrics, circuit breaker states per service     |
+| **Distributed Tracing** | Jaeger + OpenTelemetry           | End-to-end W3C traceparent context propagation (:16686)        |
+| **Logging**             | Winston Structured JSON Logging  | Timestamp, service, level, correlation IDs and trace context   |
+| **Health Checks**       | Standardized `/health`, `/ready` | Liveness & readiness probes across all 7 components            |
 
 ### Resilience
 
@@ -305,31 +305,44 @@ hoppy/
 - [x] Publish reproducible 5-minute demo script and portfolio walkthrough
 - [x] Document production deployment runbooks and cloud cluster prerequisites
 
+### Phase 6 — Modern Frontend Application (Weeks 11–12)
+
+> _Goal: Build a high-contrast, modern, and attractive web client connecting to the API Gateway_
+
+- [ ] Initialize Next.js 15 (App Router), TypeScript, Tailwind CSS, and shadcn/ui in `apps/web`
+- [ ] Implement strict black & white palette with solid green primary accent (`#16a34a` / `#22c55e`) and **zero gradients**
+- [ ] Connect Gateway API client with automatic JWT token & correlation ID injection
+- [ ] Build Hobbies directory with hierarchical categories, dynamic tag cloud, and popularity rankings
+- [ ] Build Events discovery with interactive MapLibre GL dual-pane map, distance filters, and optimistic RSVPs
+- [ ] Integrate Python Matching recommendations ("Recommended For You" TF-IDF feed) and user interest onboarding
+- [ ] Implement Notifications center popover with unread counter and Review submission dialogs
+- [ ] Complete production build, Docker packaging, and mobile responsiveness audit
+
 ---
 
 ## 🎓 Microservice Concepts You'll Learn
 
-| Concept                        | Where in Hoppy                                                 |
-| ------------------------------ | -------------------------------------------------------------- |
-| **Service Decomposition**      | 7 bounded-context services                                     |
-| **Database per Service**       | PostgreSQL, MongoDB, Redis — each owned by one service         |
-| **API Gateway Pattern**        | Custom Express.js gateway for routing, auth & fallback         |
-| **Synchronous Communication**  | Resilient REST calls between Gateway ↔ Services                |
-| **Asynchronous Communication** | RabbitMQ topic exchange & bounded DLQ retries                  |
-| **Event-Driven Architecture**  | Domain events like `user.registered`, `event.created`          |
-| **Polyglot Services**          | TypeScript + Python in the same system                         |
-| **Circuit Breaker**            | `opossum` protecting inter-service calls                       |
-| **Dead Letter Queue**          | RabbitMQ DLX for poison messages                               |
-| **Eventual Consistency**       | Review scores async-synced to Event and Hobby Services         |
-| **CQRS-lite**                  | Matching Service reads denormalized data                       |
-| **Distributed Tracing**        | Jaeger traces spanning multiple services                       |
-| **Containerization**           | Multi-stage Dockerfiles per service + Docker Compose           |
-| **Container Orchestration**    | Production Kubernetes manifests in `infra/k8s`                 |
-| **CI/CD**                      | GitHub Actions matrix pipelines + Trivy scan gates             |
-| **API Documentation**          | OpenAPI / Swagger per service                                  |
-| **Health Checks**              | Standardized liveness & readiness probes                       |
-| **Centralized Logging**        | Correlated JSON logs with trace and span IDs                   |
-| **Monitoring & Alerting**      | Prometheus + Grafana dashboards                                |
+| Concept                        | Where in Hoppy                                         |
+| ------------------------------ | ------------------------------------------------------ |
+| **Service Decomposition**      | 7 bounded-context services                             |
+| **Database per Service**       | PostgreSQL, MongoDB, Redis — each owned by one service |
+| **API Gateway Pattern**        | Custom Express.js gateway for routing, auth & fallback |
+| **Synchronous Communication**  | Resilient REST calls between Gateway ↔ Services        |
+| **Asynchronous Communication** | RabbitMQ topic exchange & bounded DLQ retries          |
+| **Event-Driven Architecture**  | Domain events like `user.registered`, `event.created`  |
+| **Polyglot Services**          | TypeScript + Python in the same system                 |
+| **Circuit Breaker**            | `opossum` protecting inter-service calls               |
+| **Dead Letter Queue**          | RabbitMQ DLX for poison messages                       |
+| **Eventual Consistency**       | Review scores async-synced to Event and Hobby Services |
+| **CQRS-lite**                  | Matching Service reads denormalized data               |
+| **Distributed Tracing**        | Jaeger traces spanning multiple services               |
+| **Containerization**           | Multi-stage Dockerfiles per service + Docker Compose   |
+| **Container Orchestration**    | Production Kubernetes manifests in `infra/k8s`         |
+| **CI/CD**                      | GitHub Actions matrix pipelines + Trivy scan gates     |
+| **API Documentation**          | OpenAPI / Swagger per service                          |
+| **Health Checks**              | Standardized liveness & readiness probes               |
+| **Centralized Logging**        | Correlated JSON logs with trace and span IDs           |
+| **Monitoring & Alerting**      | Prometheus + Grafana dashboards                        |
 
 ---
 
