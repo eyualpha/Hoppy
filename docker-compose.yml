@@ -143,6 +143,7 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 4002
       MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-hoppy_mongo}:${MONGO_INITDB_ROOT_PASSWORD:-hoppy_mongo_secret}@mongodb:27017/${HOBBY_DB_NAME:-hoppy_hobbies}?authSource=admin
+      RABBITMQ_URL: amqp://${RABBITMQ_DEFAULT_USER:-hoppy_rabbit}:${RABBITMQ_DEFAULT_PASS:-hoppy_rabbit_secret}@rabbitmq:5672
       INTERNAL_SERVICE_KEY: ${INTERNAL_SERVICE_KEY:-}
     ports:
       - "${HOBBY_SERVICE_PORT:-4002}:4002"
@@ -150,6 +151,8 @@ services:
       - hoppy-network
     depends_on:
       mongodb:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:4002/health/ready || exit 1"]
