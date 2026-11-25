@@ -5,6 +5,7 @@
   "description": "Hoppy - Event & Hobby Discovery Platform",
   "workspaces": [
     "shared",
+    "apps/web",
     "services/api-gateway",
     "services/user-service",
     "services/hobby-service",
@@ -15,6 +16,8 @@
   "scripts": {
     "install:all": "npm install",
     "build:shared": "npm run build --workspace=shared",
+    "build:web": "npm run build --workspace=apps/web",
+    "dev:web": "npm run dev --workspace=apps/web",
     "build:services": "npm run build --workspace=services/api-gateway --workspace=services/user-service --workspace=services/hobby-service --workspace=services/event-service --workspace=services/notification-service --workspace=services/review-service",
     "build": "npm run build:shared && npm run build:services",
     "lint": "eslint \"{services,shared}/**/*.ts\" --max-warnings 0",
