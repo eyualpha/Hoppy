@@ -1,3 +1,6 @@
+'use client';
+
+import * as React from 'react';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -8,16 +11,82 @@ import {
   Flame,
   Layers,
   MapPin,
+  RefreshCw,
   Sparkles,
-  Users,
+  Star,
 } from 'lucide-react';
 
+import {
+  computeMatchedEventSuggestions,
+  EventItem,
+  eventsApi,
+  HobbyRecommendation,
+  matchingApi,
+} from '@/lib/api/hoppy';
+import { useAuthStore } from '@/store/auth.store';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 
 export default function HomePage() {
+  const { user, isAuthenticated } = useAuthStore();
+
+  const [recommendations, setRecommendations] = React.useState<HobbyRecommendation[]>([]);
+  const [recCached, setRecCached] = React.useState(false);
+  const [recFallback, setRecFallback] = React.useState(false);
+  const [events, setEvents] = React.useState<EventItem[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [refreshingRecs, setRefreshingRecs] = React.useState(false);
+
+  const effectiveUserId = user?.id || 'guest-discover';
+
+  const loadData = React.useCallback(async () => {
+    try {
+      setLoading(true);
+      const [recRes, eventsRes] = await Promise.all([
+        matchingApi.getRecommendations(effectiveUserId).catch(() => null),
+        eventsApi.list().catch(() => []),
+      ]);
+      if (recRes) {
+        setRecommendations(recRes.recommendations || []);
+        setRecCached(Boolean(recRes.cached));
+        setRecFallback(Boolean(recRes.fallback));
+      }
+      setEvents(eventsRes || []);
+    } finally {
+      setLoading(false);
+    }
+  }, [effectiveUserId]);
+
+  React.useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleRefreshRecs = async () => {
+    if (!isAuthenticated || !user) return;
+    setRefreshingRecs(true);
+    try {
+      const refreshed = await matchingApi.refreshRecommendations(user.id);
+      setRecommendations(refreshed.recommendations || []);
+      setRecCached(Boolean(refreshed.cached));
+      setRecFallback(Boolean(refreshed.fallback));
+    } finally {
+      setRefreshingRecs(false);
+    }
+  };
+
+  const matchedEvents = React.useMemo(
+    () =>
+      computeMatchedEventSuggestions(events, recommendations, user?.interests || []).slice(0, 3),
+    [events, recommendations, user?.interests],
+  );
+
+  const upcomingEvents = React.useMemo(
+    () => events.filter((e) => e.status === 'PUBLISHED').slice(0, 3),
+    [events],
+  );
+
   return (
     <div className="flex flex-col space-y-16 pb-16">
       {/* ── HERO SECTION ── */}
@@ -68,12 +137,14 @@ export default function HomePage() {
           {/* Quick Metrics Bar */}
           <div className="mx-auto mt-14 grid max-w-3xl grid-cols-2 gap-4 border-t border-zinc-900 pt-8 sm:grid-cols-4">
             <div className="text-left">
-              <p className="font-mono text-2xl font-bold text-white">9.4ms</p>
-              <p className="text-xs text-zinc-500">Gateway p95 Read Latency</p>
+              <p className="font-mono text-2xl font-bold text-white">{upcomingEvents.length}</p>
+              <p className="text-xs text-zinc-500">Live Scheduled Events</p>
             </div>
             <div className="text-left">
-              <p className="font-mono text-2xl font-bold text-green-400">100k</p>
-              <p className="text-xs text-zinc-500">Geospatial Index Scale</p>
+              <p className="font-mono text-2xl font-bold text-green-400">
+                {recommendations.length}
+              </p>
+              <p className="text-xs text-zinc-500">Personalized Matches</p>
             </div>
             <div className="text-left">
               <p className="font-mono text-2xl font-bold text-white">0%</p>
@@ -87,118 +158,177 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ── RECOMMENDED FOR YOU (Python Matching Engine Showcase) ── */}
+      {/* ── RECOMMENDED HOBBIES (Python Matching Engine) ── */}
       <section className="container mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="flex items-center justify-between pb-6">
+        <div className="flex flex-col justify-between gap-3 pb-6 sm:flex-row sm:items-center">
           <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-2xl font-bold tracking-tight text-white">Recommended For You</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-2xl font-bold tracking-tight text-white">
+                Recommended Hobbies For You
+              </h2>
               <Badge variant="outline" className="border-green-800 text-green-400 text-[10px]">
-                TF-IDF Cosine Similarity
+                {recFallback ? 'Curated Fallback' : recCached ? 'Redis Cache Hit' : 'TF-IDF Computed'}
               </Badge>
             </div>
-            <p className="text-xs text-zinc-400 mt-1">
-              Personalized hobby affinities computed via scikit-learn and cached in Redis
+            <p className="mt-1 text-xs text-zinc-400">
+              {isAuthenticated
+                ? `Personalized hobby affinities for @${user?.username} computed via scikit-learn and cached in Redis`
+                : 'Sign in and set your interests in your profile for personalized TF-IDF affinity scoring'}
             </p>
           </div>
-          <Link
-            href="/onboarding"
-            className="flex items-center space-x-1 text-xs font-semibold text-green-400 hover:text-green-300"
-          >
-            <span>Customize Interests</span>
-            <ArrowRight className="h-3 w-3" />
-          </Link>
+
+          <div className="flex items-center space-x-3">
+            {isAuthenticated && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRefreshRecs}
+                disabled={refreshingRecs}
+                className="h-8 border-zinc-800 bg-zinc-900 text-xs text-zinc-200 hover:border-green-700"
+              >
+                <RefreshCw
+                  className={`mr-1.5 h-3.5 w-3.5 text-green-400 ${refreshingRecs ? 'animate-spin' : ''}`}
+                />
+                Recompute Vector
+              </Button>
+            )}
+            <Link
+              href="/profile"
+              className="flex items-center space-x-1 text-xs font-semibold text-green-400 hover:text-green-300"
+            >
+              <span>Customize Interests</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {/* Card 1 */}
-          <Card className="hover:border-zinc-700">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="secondary" className="text-[11px]">
-                  Outdoors & Sports
-                </Badge>
-                <Badge
-                  variant="default"
-                  className="bg-green-950 text-green-400 border-green-800 text-[11px]"
-                >
-                  96% Match
-                </Badge>
-              </div>
-              <CardTitle className="mt-2 text-lg">Bouldering & Rock Climbing</CardTitle>
-              <CardDescription>
-                Indoor climbing gyms, outdoor boulder crags, and grip strength training.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
-                <span>8 Active Local Events</span>
-                <Link href="/events?hobby=bouldering" className="text-green-400 hover:underline">
-                  View Events →
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 2 */}
-          <Card className="hover:border-zinc-700">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="secondary" className="text-[11px]">
-                  Creative & Visual
-                </Badge>
-                <Badge
-                  variant="default"
-                  className="bg-green-950 text-green-400 border-green-800 text-[11px]"
-                >
-                  89% Match
-                </Badge>
-              </div>
-              <CardTitle className="mt-2 text-lg">Landscape Photography</CardTitle>
-              <CardDescription>
-                Golden hour photowalks, DSLR composition, and manual exposure masterclasses.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
-                <span>5 Active Local Events</span>
-                <Link href="/events?hobby=photography" className="text-green-400 hover:underline">
-                  View Events →
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Card 3 */}
-          <Card className="hover:border-zinc-700">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="secondary" className="text-[11px]">
-                  Culinary Arts
-                </Badge>
-                <Badge
-                  variant="default"
-                  className="bg-green-950 text-green-400 border-green-800 text-[11px]"
-                >
-                  84% Match
-                </Badge>
-              </div>
-              <CardTitle className="mt-2 text-lg">Artisan Bread Baking</CardTitle>
-              <CardDescription>
-                Wild yeast sourdough fermentation, Dutch oven baking, and crumb structure.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
-                <span>3 Active Local Events</span>
-                <Link href="/events?hobby=baking" className="text-green-400 hover:underline">
-                  View Events →
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
+          {recommendations.slice(0, 6).map((rec) => {
+            const matchPct = Math.round((rec.score || 0) * 100);
+            const isRealMongoId = /^[0-9a-fA-F]{24}$/.test(rec.hobbyId);
+            return (
+              <Card key={rec.hobbyId} className="flex flex-col justify-between hover:border-zinc-700">
+                <CardHeader className="pb-3">
+                  <div className="flex items-center justify-between">
+                    <Badge variant="secondary" className="text-[11px]">
+                      {rec.tags?.[0] ? `#${rec.tags[0]}` : 'Hobby'}
+                    </Badge>
+                    <Badge
+                      variant="default"
+                      className="border-green-800 bg-green-950 font-mono text-[11px] text-green-400"
+                    >
+                      {matchPct}% Match
+                    </Badge>
+                  </div>
+                  <CardTitle className="mt-2 text-lg">{rec.name}</CardTitle>
+                  <CardDescription className="line-clamp-2">
+                    {rec.description || 'Matched to your hobby profile via cosine similarity.'}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 text-xs text-zinc-400">
+                    <span>
+                      {(rec.tags || []).slice(0, 3).map((t) => `#${t}`).join(' ')}
+                    </span>
+                    <Link
+                      href={isRealMongoId ? `/hobbies/${rec.hobbyId}` : '/hobbies'}
+                      className="text-green-400 hover:underline font-medium"
+                    >
+                      Explore →
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       </section>
+
+      {/* ── MATCHED EVENT SUGGESTIONS ── */}
+      {matchedEvents.length > 0 && (
+        <section className="container mx-auto max-w-7xl px-4 sm:px-6">
+          <div className="flex items-center justify-between pb-6">
+            <div>
+              <div className="flex items-center space-x-2">
+                <h2 className="text-2xl font-bold tracking-tight text-white">
+                  Matched Event Suggestions
+                </h2>
+                <Badge className="border-green-700 bg-green-950 text-[10px] font-mono text-green-400">
+                  SMART MATCH
+                </Badge>
+              </div>
+              <p className="mt-1 text-xs text-zinc-400">
+                Live events cross-ranked against your TF-IDF hobby affinities and profile interests
+              </p>
+            </div>
+            <Link
+              href="/events?matched=true"
+              className="flex items-center space-x-1 text-xs font-semibold text-green-400 hover:text-green-300"
+            >
+              <span>All Matched Events</span>
+              <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {matchedEvents.map(({ event, matchScore, matchedHobbyName, matchedTags }) => {
+              const spotsLeft = event.maxAttendees - event.currentAttendees;
+              const isFull = spotsLeft <= 0;
+              const pct = (event.currentAttendees / (event.maxAttendees || 1)) * 100;
+              return (
+                <Card
+                  key={event.id}
+                  className="flex flex-col justify-between border-green-900/50 bg-zinc-950 hover:border-green-700"
+                >
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <Badge className="border-green-700 bg-green-950 font-mono text-[11px] text-green-400">
+                        {matchScore}% Event Match
+                      </Badge>
+                      <span className="flex items-center text-xs text-zinc-400">
+                        <MapPin className="mr-1 h-3 w-3 text-green-400" />
+                        {event.city}
+                      </span>
+                    </div>
+                    <CardTitle className="mt-2 text-lg">
+                      <Link href={`/events/${event.id}`} className="hover:text-green-400">
+                        {event.title}
+                      </Link>
+                    </CardTitle>
+                    <CardDescription className="line-clamp-2">{event.description}</CardDescription>
+                    {(matchedHobbyName || matchedTags.length > 0) && (
+                      <p className="pt-1 text-[11px] text-green-400/90">
+                        Matched via {matchedHobbyName || matchedTags.map((t) => `#${t}`).join(', ')}
+                      </p>
+                    )}
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-zinc-400">
+                          {event.currentAttendees} / {event.maxAttendees} attending
+                        </span>
+                        <span className={isFull ? 'font-semibold text-red-400' : 'font-semibold text-green-400'}>
+                          {isFull ? 'Full' : `${spotsLeft} spots left`}
+                        </span>
+                      </div>
+                      <Progress value={pct} indicatorColor={isFull ? 'bg-red-500' : 'bg-green-500'} />
+                    </div>
+                    <Link href={`/events/${event.id}`} className="block">
+                      <Button
+                        size="sm"
+                        className="w-full bg-green-600 text-xs font-semibold text-white hover:bg-green-700"
+                      >
+                        View Match & RSVP
+                      </Button>
+                    </Link>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* ── UPCOMING EVENTS WITH CAPACITY PROGRESS ── */}
       <section className="container mx-auto max-w-7xl px-4 sm:px-6">
@@ -207,7 +337,7 @@ export default function HomePage() {
             <h2 className="text-2xl font-bold tracking-tight text-white">
               Upcoming Events Near You
             </h2>
-            <p className="text-xs text-zinc-400 mt-1">
+            <p className="mt-1 text-xs text-zinc-400">
               Guaranteed zero-overbooking with PostgreSQL interactive ACID transactions
             </p>
           </div>
@@ -220,132 +350,97 @@ export default function HomePage() {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {/* Event 1 */}
-          <Card className="flex flex-col justify-between hover:border-zinc-700">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="outline" className="border-zinc-800 text-zinc-300">
-                  Sat, Dec 5 • 10:00 AM
-                </Badge>
-                <span className="flex items-center text-xs text-zinc-400">
-                  <MapPin className="mr-1 h-3 w-3 text-green-400" />
-                  Mission Cliffs, SF
-                </span>
-              </div>
-              <CardTitle className="mt-2.5 text-lg">Morning Bouldering & Coffee Session</CardTitle>
-              <CardDescription>
-                All climbing skill levels welcome. We will climb V1-V6 problems then grab espresso
-                nearby.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {/* Capacity Bar */}
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-zinc-400">Capacity: 12 / 15 attending</span>
-                  <span className="font-semibold text-green-400">3 spots left</span>
-                </div>
-                <Progress value={80} indicatorColor="bg-green-500" />
-              </div>
+        {loading && upcomingEvents.length === 0 ? (
+          <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-10 text-center text-xs text-zinc-500">
+            Loading live events from Event Service...
+          </div>
+        ) : upcomingEvents.length === 0 ? (
+          <div className="rounded-lg border border-zinc-800 bg-zinc-950 p-10 text-center space-y-3">
+            <Calendar className="mx-auto h-7 w-7 text-zinc-600" />
+            <p className="text-xs text-zinc-400">No upcoming events published yet.</p>
+            <Link href="/events/create" className="inline-block">
+              <Button size="sm" className="bg-green-600 text-xs text-white hover:bg-green-700">
+                Host the First Event
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {upcomingEvents.map((evt) => {
+              const spotsLeft = evt.maxAttendees - evt.currentAttendees;
+              const isFull = spotsLeft <= 0;
+              const pct = (evt.currentAttendees / (evt.maxAttendees || 1)) * 100;
+              return (
+                <Card key={evt.id} className="flex flex-col justify-between hover:border-zinc-700">
+                  <CardHeader className="pb-3">
+                    <div className="flex items-center justify-between">
+                      <Badge variant="outline" className="border-zinc-800 text-zinc-300">
+                        {new Date(evt.startDate).toLocaleDateString(undefined, {
+                          weekday: 'short',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                      </Badge>
+                      <span className="flex items-center text-xs text-zinc-400">
+                        <MapPin className="mr-1 h-3 w-3 text-green-400" />
+                        {evt.city}
+                      </span>
+                    </div>
+                    <CardTitle className="mt-2.5 text-lg">
+                      <Link href={`/events/${evt.id}`} className="hover:text-green-400">
+                        {evt.title}
+                      </Link>
+                    </CardTitle>
+                    <CardDescription className="line-clamp-2">{evt.description}</CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-3">
+                    <div className="space-y-1.5">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-zinc-400">
+                          Capacity: {evt.currentAttendees} / {evt.maxAttendees} attending
+                        </span>
+                        <span
+                          className={
+                            isFull ? 'font-semibold text-red-400' : 'font-semibold text-green-400'
+                          }
+                        >
+                          {isFull ? 'Event Full' : `${spotsLeft} spots left`}
+                        </span>
+                      </div>
+                      <Progress
+                        value={pct}
+                        indicatorColor={isFull ? 'bg-red-500' : 'bg-green-500'}
+                      />
+                    </div>
 
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3">
-                <span className="text-xs text-zinc-400">Host: @alex_climber</span>
-                <Link href="/events/1">
-                  <Button
-                    size="sm"
-                    className="h-8 bg-green-600 px-3 text-xs text-white hover:bg-green-700"
-                  >
-                    RSVP Going
-                  </Button>
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Event 2 */}
-          <Card className="flex flex-col justify-between hover:border-zinc-700">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="outline" className="border-zinc-800 text-zinc-300">
-                  Sun, Dec 6 • 4:30 PM
-                </Badge>
-                <span className="flex items-center text-xs text-zinc-400">
-                  <MapPin className="mr-1 h-3 w-3 text-green-400" />
-                  Presidio Overlook, SF
-                </span>
-              </div>
-              <CardTitle className="mt-2.5 text-lg">Golden Hour Sunset Photowalk</CardTitle>
-              <CardDescription>
-                Bring your digital camera, mirrorless or film gear for bridge views and golden light
-                portraits.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-zinc-400">Capacity: 18 / 20 attending</span>
-                  <span className="font-semibold text-green-400">2 spots left</span>
-                </div>
-                <Progress value={90} indicatorColor="bg-green-500" />
-              </div>
-
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3">
-                <span className="text-xs text-zinc-400">Host: @elena_photo</span>
-                <Link href="/events/2">
-                  <Button
-                    size="sm"
-                    className="h-8 bg-green-600 px-3 text-xs text-white hover:bg-green-700"
-                  >
-                    RSVP Going
-                  </Button>
-                </Link>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Event 3 (Sold Out Showcase) */}
-          <Card className="flex flex-col justify-between border-zinc-800/80 bg-zinc-950/60">
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <Badge variant="outline" className="border-zinc-800 text-zinc-300">
-                  Tue, Dec 8 • 6:00 PM
-                </Badge>
-                <span className="flex items-center text-xs text-zinc-400">
-                  <MapPin className="mr-1 h-3 w-3 text-zinc-500" />
-                  Clayworks Studio, SF
-                </span>
-              </div>
-              <CardTitle className="mt-2.5 text-lg text-zinc-300">
-                Wheel Throwing Ceramics Workshop
-              </CardTitle>
-              <CardDescription className="text-zinc-500">
-                Hands-on pottery throwing, centering clay, and trimming cylindrical mugs.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="space-y-1.5">
-                <div className="flex justify-between text-xs">
-                  <span className="text-zinc-400">Capacity: 8 / 8 attending</span>
-                  <span className="font-semibold text-red-400">Event Full</span>
-                </div>
-                <Progress value={100} indicatorColor="bg-red-500" />
-              </div>
-
-              <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3">
-                <span className="text-xs text-zinc-500">Host: @pottery_sarah</span>
-                <Button
-                  size="sm"
-                  disabled
-                  variant="outline"
-                  className="h-8 border-zinc-800 text-xs text-zinc-500"
-                >
-                  Capacity Full
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+                    <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3">
+                      <div className="flex items-center space-x-1 text-xs text-zinc-400">
+                        <Star className="h-3.5 w-3.5 fill-green-500 text-green-500" />
+                        <span className="font-mono text-white">
+                          {evt.averageRating > 0 ? evt.averageRating.toFixed(1) : 'New'}
+                        </span>
+                      </div>
+                      <Link href={`/events/${evt.id}`}>
+                        <Button
+                          size="sm"
+                          disabled={isFull}
+                          variant={isFull ? 'outline' : 'default'}
+                          className={
+                            isFull
+                              ? 'h-8 border-zinc-800 text-xs text-zinc-500'
+                              : 'h-8 bg-green-600 px-3 text-xs text-white hover:bg-green-700'
+                          }
+                        >
+                          {isFull ? 'Capacity Full' : 'RSVP Going'}
+                        </Button>
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* ── PLATFORM ENGINEERING ARCHITECTURE ── */}

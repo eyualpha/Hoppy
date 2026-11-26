@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { Calendar, Compass, Layers, LogOut, Plus, Search, User, Bell, ShieldCheck } from 'lucide-react';
 
 import { useAuthStore } from '@/store/auth.store';
+import { notificationsApi } from '@/lib/api/hoppy';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -14,10 +15,28 @@ export function Header() {
   const pathname = usePathname();
   const { user, isAuthenticated, logout, initSession } = useAuthStore();
   const [dropdownOpen, setDropdownOpen] = React.useState(false);
+  const [unreadCount, setUnreadCount] = React.useState(0);
 
   React.useEffect(() => {
     initSession();
   }, [initSession]);
+
+  React.useEffect(() => {
+    if (!isAuthenticated) {
+      setUnreadCount(0);
+      return;
+    }
+    let mounted = true;
+    notificationsApi
+      .list({ page: 1, limit: 1, isRead: false })
+      .then((res) => {
+        if (mounted) setUnreadCount(res.unreadCount || 0);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [isAuthenticated, pathname]);
 
   const isSuper = user?.username === 'eyu_ashenafi' || user?.role === 'superuser' || user?.role === 'admin';
 
@@ -111,7 +130,7 @@ export function Header() {
           </Link>
 
           {/* Notifications Bell */}
-          <Link href="/profile">
+          <Link href="/notifications">
             <Button
               variant="outline"
               size="icon"
@@ -119,7 +138,15 @@ export function Header() {
               aria-label="Notifications"
             >
               <Bell className="h-4 w-4" />
-              <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-green-500" />
+              {unreadCount > 0 ? (
+                <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-green-600 px-1 font-mono text-[9px] font-bold text-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              ) : (
+                isAuthenticated && (
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-green-500" />
+                )
+              )}
             </Button>
           </Link>
 
@@ -160,6 +187,21 @@ export function Header() {
                         </span>
                       </Link>
                     )}
+                    <Link
+                      href="/notifications"
+                      onClick={() => setDropdownOpen(false)}
+                      className="flex items-center justify-between rounded px-3 py-1.5 text-xs text-zinc-300 hover:bg-zinc-800 hover:text-white"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <Bell className="h-3.5 w-3.5 text-zinc-400" />
+                        <span>Notifications</span>
+                      </div>
+                      {unreadCount > 0 && (
+                        <span className="rounded bg-green-950 px-1.5 py-0.5 font-mono text-[9px] font-bold text-green-400">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </Link>
                     <Link
                       href="/profile"
                       onClick={() => setDropdownOpen(false)}

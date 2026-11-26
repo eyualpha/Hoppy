@@ -78,9 +78,18 @@ export async function GET(request: Request) {
 
   // Fetch real count metrics
   let totalUsers = 5;
-  let totalEvents = 3;
-  let totalHobbies = 24;
-  let totalRsvps = 1;
+  try {
+    const { execSync } = require('child_process');
+    const countRaw = execSync(
+      'docker exec hoppy-postgres psql -U hoppy_user -d hoppy_users -t -A -c "SELECT count(*) FROM users;"',
+      { timeout: 2500, encoding: 'utf8' },
+    ).trim();
+    const parsedCount = parseInt(countRaw, 10);
+    if (!Number.isNaN(parsedCount)) totalUsers = parsedCount;
+  } catch {}
+  let totalEvents = 0;
+  let totalHobbies = 0;
+  let totalRsvps = 0;
   let rabbitStats: any = {};
   let activeTargets = 7;
 

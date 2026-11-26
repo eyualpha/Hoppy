@@ -245,6 +245,37 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleCancelEvent = async (eventId: string, title: string) => {
+    try {
+      const token = useAuthStore.getState().accessToken;
+      if (!token) {
+        setActionNotice({
+          text: 'Please sign in as superuser (eyu_ashenafi) first to cancel events.',
+          type: 'error',
+        });
+        return;
+      }
+      const res = await fetch(`http://localhost:3000/api/events/${encodeURIComponent(eventId)}/cancel`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ reason: 'Cancelled via Superuser Admin Console' }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setActionNotice({ text: `Event "${title}" cancelled and attendees notified.`, type: 'success' });
+        fetchEvents();
+        fetchOverview();
+      } else {
+        setActionNotice({ text: data.message || 'Failed to cancel event', type: 'error' });
+      }
+    } catch (e: any) {
+      setActionNotice({ text: e.message || 'Failed to cancel event', type: 'error' });
+    }
+  };
+
   const handleFlushCache = async () => {
     try {
       const res = await fetch('/api/admin/system', {
@@ -816,9 +847,11 @@ export default function AdminDashboardPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 border-zinc-800 bg-zinc-900 text-[10px] text-red-400 hover:bg-zinc-800 hover:text-red-300"
+                          disabled={evt.status === 'CANCELLED'}
+                          onClick={() => handleCancelEvent(evt.id, evt.title)}
+                          className="h-7 border-zinc-800 bg-zinc-900 text-[10px] text-red-400 hover:bg-zinc-800 hover:text-red-300 disabled:opacity-40"
                         >
-                          Cancel Event
+                          {evt.status === 'CANCELLED' ? 'Cancelled' : 'Cancel Event'}
                         </Button>
                       </td>
                     </tr>

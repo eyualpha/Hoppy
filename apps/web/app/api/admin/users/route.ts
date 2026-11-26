@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
+import { execSync } from 'child_process';
 
-// In-memory status map for demo/admin operations (active, suspended, roles)
+// In-memory status overrides for admin moderation actions
 const userOverrides: Record<string, { status?: string; role?: string }> = {
   '6a93040f-b530-4a80-ab71-f8a7c79e20ec': { role: 'superuser', status: 'ACTIVE' },
 };
 
-const initialUsers = [
+const fallbackUsers = [
   {
     id: '6a93040f-b530-4a80-ab71-f8a7c79e20ec',
     username: 'eyu_ashenafi',
@@ -17,71 +18,50 @@ const initialUsers = [
     interests: ['System Architecture', 'Distributed Systems', 'DevOps', 'Photography'],
     createdAt: '2026-11-25T08:58:19.909Z',
   },
-  {
-    id: 'e686fca3-ef9b-4153-a34f-82cab8d25623',
-    username: 'sarah_c',
-    email: 'sarah.connor@example.com',
-    firstName: 'Sarah',
-    lastName: 'Connor',
-    role: 'member',
-    status: 'ACTIVE',
-    interests: ['Robotics', 'Outdoor Activities', 'Martial Arts'],
-    createdAt: '2026-11-25T08:58:48.169Z',
-  },
-  {
-    id: 'bc752c3e-cf83-4499-afd9-fe595fc0ede2',
-    username: 'alex_dev',
-    email: 'alex.dev@example.com',
-    firstName: 'Alex',
-    lastName: 'Rivera',
-    role: 'member',
-    status: 'ACTIVE',
-    interests: ['Coffee Brewing', 'Photography', 'TypeScript'],
-    createdAt: '2026-11-25T08:58:48.575Z',
-  },
-  {
-    id: 'dd3f7ac8-16fc-4d68-b525-0f9a41f6630a',
-    username: 'marcus_a',
-    email: 'marcus.a@example.com',
-    firstName: 'Marcus',
-    lastName: 'Aurelius',
-    role: 'member',
-    status: 'ACTIVE',
-    interests: ['Trail Running', 'Reading', 'Meditation'],
-    createdAt: '2026-11-25T08:58:48.986Z',
-  },
-  {
-    id: '6bce4d46-c73b-4db4-a0a1-88fe845b65a4',
-    username: 'elena_r',
-    email: 'elena.r@example.com',
-    firstName: 'Elena',
-    lastName: 'Rostova',
-    role: 'moderator',
-    status: 'ACTIVE',
-    interests: ['Pottery', 'Urban Gardening', 'Watercolor Painting'],
-    createdAt: '2026-11-25T08:58:49.398Z',
-  },
 ];
+
+function queryLiveUsers() {
+  try {
+    const raw = execSync(
+      `docker exec hoppy-postgres psql -U hoppy_user -d hoppy_users -t -A -c "SELECT COALESCE(json_agg(row_to_json(t)), '[]'::json) FROM (SELECT id, username, email, first_name AS \\"firstName\\", last_name AS \\"lastName\\", interests, created_at AS \\"createdAt\\" FROM users ORDER BY created_at DESC) t;"`,
+      { timeout: 3000, encoding: 'utf8' },
+    ).trim();
+    const parsed = JSON.parse(raw || '[]');
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((u: any) => ({
+        ...u,
+        role: u.username === 'eyu_ashenafi' ? 'superuser' : 'member',
+        status: 'ACTIVE',
+      }));
+    }
+  } catch {
+    // Fallback if docker exec is unavailable
+  }
+  return fallbackUsers;
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const search = searchParams.get('q')?.toLowerCase() || '';
 
-  const users = initialUsers.map((u) => {
-    const override = userOverrides[u.id];
-    return {
-      ...u,
-      role: override?.role || u.role,
-      status: override?.status || u.status,
-    };
-  }).filter((u) => {
-    if (!search) return true;
-    return (
-      u.username.toLowerCase().includes(search) ||
-      u.email.toLowerCase().includes(search) ||
-      `${u.firstName} ${u.lastName}`.toLowerCase().includes(search)
-    );
-  });
+  const liveUsers = queryLiveUsers();
+  const users = liveUsers
+    .map((u: any) => {
+      const override = userOverrides[u.id];
+      return {
+        ...u,
+        role: override?.role || u.role,
+        status: override?.status || u.status,
+      };
+    })
+    .filter((u: any) => {
+      if (!search) return true;
+      return (
+        u.username.toLowerCase().includes(search) ||
+        u.email.toLowerCase().includes(search) ||
+        `${u.firstName || ''} ${u.lastName || ''}`.toLowerCase().includes(search)
+      );
+    });
 
   return NextResponse.json({
     success: true,
@@ -99,8 +79,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, message: 'userId is required' }, { status: 400 });
     }
 
-    if (userId === '6a93040f-b530-4a80-ab71-f8a7c79e20ec' && action === 'suspend') {
-      return NextResponse.json({ success: false, message: 'Cannot suspend primary superuser account' }, { status: 403 });
+    if (userId === '6a93040f-b530-4a80-ab71-f8a7c79e20ec' && action === 'toggle-status') {
+      return NextResponse.json(
+        { success: false, message: 'Cannot suspend primary superuser account' },
+        { status: 403 },
+      );
     }
 
     if (!userOverrides[userId]) {

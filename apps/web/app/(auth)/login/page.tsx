@@ -3,8 +3,9 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, AlertCircle, CheckCircle2 } from 'lucide-react';
 
+import { authApi, extractErrorMessage } from '@/lib/api/hoppy';
 import { useAuthStore } from '@/store/auth.store';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,46 +19,25 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState('Password123!');
   const [loading, setLoading] = React.useState(false);
   const [superLoading, setSuperLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError(null);
 
     try {
-      const res = await fetch('http://localhost:3000/api/users/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (data.success && data.data) {
-        setAuth(data.data.user, data.data.accessToken, data.data.refreshToken);
-        if (data.data.user.username === 'eyu_ashenafi') {
-          router.push('/admin');
-        } else {
-          router.push('/');
-        }
-        return;
+      const data = await authApi.login({ email, password });
+      setAuth(data.user, data.accessToken, data.refreshToken);
+      if (data.user.username === 'eyu_ashenafi') {
+        router.push('/admin');
+      } else {
+        router.push('/');
       }
-    } catch {
-      // Fallback
-    }
-
-    setAuth(
-      {
-        id: '6a93040f-b530-4a80-ab71-f8a7c79e20ec',
-        email,
-        username: email.includes('eyu') ? 'eyu_ashenafi' : email.split('@')[0],
-        role: email.includes('eyu') ? 'superuser' : 'user',
-        createdAt: new Date().toISOString(),
-      },
-      'mock-jwt-access-token',
-    );
-    setLoading(false);
-    if (email.includes('eyu')) {
-      router.push('/admin');
-    } else {
-      router.push('/');
+    } catch (err) {
+      setError(extractErrorMessage(err, 'Invalid email or password'));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -89,6 +69,12 @@ export default function LoginPage() {
 
         <CardContent>
           <form onSubmit={handleLogin} className="space-y-4">
+            {error && (
+              <div className="flex items-center space-x-2 rounded border border-red-800 bg-red-950/40 p-3 text-xs text-red-300">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
+                <span>{error}</span>
+              </div>
+            )}
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-zinc-300">Email Address</label>
               <Input

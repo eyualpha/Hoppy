@@ -193,7 +193,7 @@ def get_openapi_spec() -> Dict[str, Any]:
 )
 async def refresh_catalog() -> Dict[str, Any]:
     """Force re-fetch active hobby catalog from Hobby Service and update Redis cache."""
-    catalog = await hobby_client.get_hobbies(limit=100)
+    catalog = await hobby_client.get_hobbies(limit=50)
     if catalog:
         await redis_store.setex("catalog:hobbies", 300, json.dumps(catalog))
     return {"success": True, "count": len(catalog)}
@@ -269,7 +269,7 @@ async def get_recommendations(userId: str) -> RecommendationResponse:
             catalog = []
 
     if not catalog:
-        catalog = await hobby_client.get_hobbies(limit=100)
+        catalog = await hobby_client.get_hobbies(limit=50)
         if catalog:
             try:
                 await redis_store.setex("catalog:hobbies", 300, json.dumps(catalog))

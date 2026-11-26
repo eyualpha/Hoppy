@@ -12,9 +12,10 @@ class HobbyClient:
     def __init__(self, base_url: Optional[str] = None) -> None:
         self.base_url = (base_url or settings.hobby_service_url).rstrip("/")
 
-    async def get_hobbies(self, limit: int = 100) -> List[Dict[str, Any]]:
+    async def get_hobbies(self, limit: int = 50) -> List[Dict[str, Any]]:
         """Fetch active hobbies catalog from Hobby Service."""
-        url = f"{self.base_url}/api/hobbies?limit={limit}"
+        bounded_limit = min(max(limit, 1), 50)
+        url = f"{self.base_url}/api/hobbies?limit={bounded_limit}"
         try:
             async with httpx.AsyncClient(timeout=5.0) as client:
                 response = await client.get(url)
